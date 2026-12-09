@@ -14,7 +14,7 @@ class MyProjectScreen extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             const Text('My Project screen'),
-            const Text('Owner: Teammate 3'),
+            
             const SizedBox(height: 24),
             ElevatedButton(
               onPressed: () =>
