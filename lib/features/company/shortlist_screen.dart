@@ -13,8 +13,7 @@ class ShortlistScreen extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text('Shortlist screen'),
-          
+            const Text('Shortlist screen'), 
             const SizedBox(height: 24),
             ElevatedButton(
               onPressed: () =>

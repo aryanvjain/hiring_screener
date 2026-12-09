@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "1013864476419",
+    "project_id": "hiring-screener-gdg",
+    "storage_bucket": "hiring-screener-gdg.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1013864476419:android:82e96b3e86d1d9513f4336",
+        "android_client_info": {
+          "package_name": "com.example.hiring_screener"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1013864476419-aus2pnlgdgr2jp9jen0damvcs329nekb.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDqn9Gb9nGocPBug5ugc4VgOeDWNTjljqw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1013864476419-aus2pnlgdgr2jp9jen0damvcs329nekb.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
