@@ -200,15 +200,11 @@ class _CompanyHomeScreenState extends State<CompanyHomeScreen> {
           else
             ...jobs.map((job) {
               final jobApps = _store.applicationsForJob(job.id);
-              final gradedCount = jobApps
-                  .where((a) => a.status == ApplicationStatus.graded)
-                  .length;
               return Padding(
                 padding: const EdgeInsets.only(bottom: AppSpacing.m),
                 child: _RoleCard(
                   job: job,
                   applicantCount: jobApps.length,
-                  gradedCount: gradedCount,
                   onTap: () => _openJobDetails(job),
                 ),
               );
@@ -269,13 +265,11 @@ class _KpiTile extends StatelessWidget {
 class _RoleCard extends StatelessWidget {
   final Job job;
   final int applicantCount;
-  final int gradedCount;
   final VoidCallback onTap;
 
   const _RoleCard({
     required this.job,
     required this.applicantCount,
-    required this.gradedCount,
     required this.onTap,
   });
 
@@ -351,27 +345,13 @@ class _RoleCard extends StatelessWidget {
               const SizedBox(height: AppSpacing.m),
               const Divider(),
               const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      '$applicantCount Applicants · $gradedCount Graded',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
+              Text(
+                '$applicantCount Applicants',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
                     ),
-                  ),
-                  const SizedBox(width: AppSpacing.s),
-                  Text(
-                    'Manage Role →',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: AppColors.indigo,
-                          fontWeight: FontWeight.w600,
-                        ),
-                  ),
-                ],
               ),
             ],
           ),
