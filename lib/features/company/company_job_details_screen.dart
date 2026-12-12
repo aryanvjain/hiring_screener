@@ -44,8 +44,8 @@ class _CompanyJobDetailsScreenState extends State<CompanyJobDetailsScreen> {
     return null;
   }
 
-  Future<void> _confirmCloseOrDelete(Job job) async {
-    final action = await showDialog<String>(
+  Future<void> _confirmCloseRole(Job job) async {
+    final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: AppColors.white,
@@ -53,51 +53,52 @@ class _CompanyJobDetailsScreenState extends State<CompanyJobDetailsScreen> {
           borderRadius: BorderRadius.circular(AppSpacing.radius),
         ),
         title: Text(
-          'Close or Delete Role?',
+          'Close this role?',
           style: Theme.of(ctx).textTheme.titleMedium,
         ),
-        content: Text(
-          'Done hiring for ${job.title}? You can close this role to stop new applicants while keeping existing evaluations, or delete it permanently.',
-          style: Theme.of(ctx).textTheme.bodyMedium?.copyWith(
-                color: AppColors.grey,
-              ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'The role will no longer appear to candidates.',
+              style: Theme.of(ctx).textTheme.bodyMedium?.copyWith(
+                    color: AppColors.grey,
+                  ),
+            ),
+            const SizedBox(height: AppSpacing.m),
+            _DialogBullet(text: 'No new applicants'),
+            const SizedBox(height: 6),
+            _DialogBullet(
+              text: 'Current candidates can still submit before their deadline',
+            ),
+            const SizedBox(height: 6),
+            _DialogBullet(text: 'Your shortlist stays available'),
+          ],
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
+          OutlinedButton(
+            onPressed: () => Navigator.pop(ctx, false),
             child: const Text('Cancel'),
           ),
-          if (job.status == JobStatus.open)
-            OutlinedButton(
-              onPressed: () => Navigator.pop(ctx, 'close'),
-              child: const Text('Close Role'),
-            ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.red,
+              backgroundColor: AppColors.slate,
               foregroundColor: AppColors.white,
             ),
-            onPressed: () => Navigator.pop(ctx, 'delete'),
-            child: const Text('Delete Role'),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Close Role'),
           ),
         ],
       ),
     );
 
-    if (!mounted || action == null) return;
+    if (!mounted || confirmed != true) return;
 
-    if (action == 'close') {
-      _store.closeRole(job.id);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Role closed to new applicants.')),
-      );
-    } else if (action == 'delete') {
-      _store.deleteRole(job.id);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Role deleted.')),
-      );
-      Navigator.pop(context);
-    }
+    _store.closeRole(job.id);
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Role closed to new applicants.')),
+    );
   }
 
   @override
@@ -106,11 +107,11 @@ class _CompanyJobDetailsScreenState extends State<CompanyJobDetailsScreen> {
 
     if (job == null) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Role Details')),
+        appBar: AppBar(title: const Text('Job Details')),
         body: ScreenEmptyState(
           icon: Icons.work_off_outlined,
           title: 'Role not found',
-          subtitle: 'This role may have been deleted.',
+          subtitle: 'This role may no longer be available.',
           actionLabel: 'Back to Company Home',
           onAction: () => Navigator.pop(context),
         ),
@@ -122,10 +123,11 @@ class _CompanyJobDetailsScreenState extends State<CompanyJobDetailsScreen> {
     final gradedCount = applications
         .where((a) => a.status == ApplicationStatus.graded)
         .length;
+    final isOpen = job.status == JobStatus.open;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Role Details'),
+        title: const Text('Job Details'),
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: AppSpacing.screen),
@@ -160,7 +162,7 @@ class _CompanyJobDetailsScreenState extends State<CompanyJobDetailsScreen> {
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: Text(
-                          '${applications.length} Applicants',
+                          job.level,
                           style:
                               Theme.of(context).textTheme.bodySmall?.copyWith(
                                     color: AppColors.indigo,
@@ -176,24 +178,20 @@ class _CompanyJobDetailsScreenState extends State<CompanyJobDetailsScreen> {
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                   const SizedBox(height: AppSpacing.m),
-                  const Divider(),
-                  const SizedBox(height: 10),
                   Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        'Level: ${job.level}',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: AppColors.slate,
-                              fontWeight: FontWeight.w600,
-                            ),
+                      Expanded(
+                        child: _StatBox(
+                          value: '${applications.length}',
+                          label: 'Applicants',
+                        ),
                       ),
-                      Text(
-                        '$gradedCount Graded',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: AppColors.emerald,
-                              fontWeight: FontWeight.w600,
-                            ),
+                      const SizedBox(width: AppSpacing.s),
+                      Expanded(
+                        child: _StatBox(
+                          value: '$gradedCount',
+                          label: 'Graded',
+                        ),
                       ),
                     ],
                   ),
@@ -262,12 +260,28 @@ class _CompanyJobDetailsScreenState extends State<CompanyJobDetailsScreen> {
                       const SizedBox(width: 6),
                       Expanded(
                         child: Text(
-                          'Assigned AI Take-Home Project',
+                          'AI Take-Home Project',
                           style:
                               Theme.of(context).textTheme.bodyMedium?.copyWith(
                                     color: AppColors.indigo,
                                     fontWeight: FontWeight.w700,
                                   ),
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: AppColors.white,
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(color: AppColors.border),
+                        ),
+                        child: Text(
+                          '3 days',
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                color: AppColors.indigo,
+                                fontWeight: FontWeight.w600,
+                              ),
                         ),
                       ),
                     ],
@@ -330,28 +344,91 @@ class _CompanyJobDetailsScreenState extends State<CompanyJobDetailsScreen> {
                     arguments: job.id,
                   ),
                   icon: const Icon(Icons.leaderboard_rounded, size: 18),
-                  label: Text('View Ranked Shortlist (${applications.length})'),
+                  label: Text('View Shortlist (${applications.length}) →'),
                 ),
               ),
-              const SizedBox(height: AppSpacing.s),
-              SizedBox(
-                width: double.infinity,
-                height: AppSpacing.inputHeight,
-                child: OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.red,
-                    backgroundColor: AppColors.red.withValues(alpha: 0.06),
-                    side: const BorderSide(color: AppColors.red),
+              if (isOpen) ...[
+                const SizedBox(height: AppSpacing.s),
+                SizedBox(
+                  width: double.infinity,
+                  height: AppSpacing.inputHeight,
+                  child: OutlinedButton(
+                    onPressed: () => _confirmCloseRole(job),
+                    child: const Text('Close Role'),
                   ),
-                  onPressed: () => _confirmCloseOrDelete(job),
-                  icon: const Icon(Icons.delete_outline_rounded, size: 18),
-                  label: const Text('Delete Role (Hiring Complete)'),
                 ),
-              ),
+                const SizedBox(height: 6),
+                Text(
+                  'Closing stops new applicants. Candidates already applied can still finish.',
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+class _StatBox extends StatelessWidget {
+  final String value;
+  final String label;
+
+  const _StatBox({required this.value, required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            value,
+            style: AppTheme.mono.copyWith(
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+              color: AppColors.slate,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(label, style: Theme.of(context).textTheme.bodySmall),
+        ],
+      ),
+    );
+  }
+}
+
+class _DialogBullet extends StatelessWidget {
+  final String text;
+
+  const _DialogBullet({required this.text});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '• ',
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+        ),
+        Expanded(
+          child: Text(
+            text,
+            style: Theme.of(context).textTheme.bodyMedium,
+          ),
+        ),
+      ],
     );
   }
 }

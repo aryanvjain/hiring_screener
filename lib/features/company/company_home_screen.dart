@@ -4,7 +4,6 @@ import '../../core/models/application.dart';
 import '../../core/models/job.dart';
 import '../../core/routes.dart';
 import '../../core/theme.dart';
-import 'company_job_details_screen.dart';
 import 'company_mock_store.dart';
 import 'company_widgets.dart';
 
@@ -49,11 +48,10 @@ class _CompanyHomeScreenState extends State<CompanyHomeScreen> {
   }
 
   void _openJobDetails(Job job) {
-    Navigator.push(
+    Navigator.pushNamed(
       context,
-      MaterialPageRoute(
-        builder: (_) => CompanyJobDetailsScreen(jobId: job.id),
-      ),
+      AppRoutes.companyJobDetails,
+      arguments: job.id,
     );
   }
 

@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../core/models/project.dart';
+import '../../core/routes.dart';
 import '../../core/theme.dart';
-import 'company_job_details_screen.dart';
 import 'company_mock_store.dart';
 import 'company_widgets.dart';
 
@@ -106,11 +106,10 @@ class _CreateRoleScreenState extends State<CreateRoleScreen> {
         ),
       );
 
-      Navigator.pushReplacement(
+      Navigator.pushReplacementNamed(
         context,
-        MaterialPageRoute(
-          builder: (_) => CompanyJobDetailsScreen(jobId: createdJob.id),
-        ),
+        AppRoutes.companyJobDetails,
+        arguments: createdJob.id,
       );
     } catch (e) {
       setState(() {
