@@ -20,9 +20,51 @@ class _CreateRoleScreenState extends State<CreateRoleScreen> {
   final _skillController = TextEditingController();
 
   static const List<String> _levels = ['Junior', 'Mid-Senior', 'Senior'];
+  static const List<String> _commonTechSkills = [
+    'React',
+    'React Native',
+    'TypeScript',
+    'JavaScript',
+    'Next.js',
+    'Node.js',
+    'Express.js',
+    'Python',
+    'Django',
+    'FastAPI',
+    'Flask',
+    'Flutter',
+    'Dart',
+    'Firebase',
+    'PostgreSQL',
+    'MongoDB',
+    'MySQL',
+    'Redis',
+    'GraphQL',
+    'REST API',
+    'Docker',
+    'Kubernetes',
+    'AWS',
+    'Google Cloud',
+    'Tailwind CSS',
+    'HTML/CSS',
+    'Java',
+    'Spring Boot',
+    'Kotlin',
+    'Swift',
+    'Go',
+    'Rust',
+    'C++',
+    'Git',
+    'CI/CD',
+  ];
+
   String _selectedLevel = 'Mid-Senior';
   final List<String> _skills = ['React', 'TypeScript'];
+  String _skillQuery = '';
 
+  bool _projectCreated = false;
+  bool _projectExpanded = true;
+  bool _isGeneratingProject = false;
   bool _isPublishing = false;
   String? _publishError;
 
@@ -30,11 +72,13 @@ class _CreateRoleScreenState extends State<CreateRoleScreen> {
   void initState() {
     super.initState();
     _titleController.addListener(_onInputsChanged);
+    _skillController.addListener(_onSkillQueryChanged);
   }
 
   @override
   void dispose() {
     _titleController.removeListener(_onInputsChanged);
+    _skillController.removeListener(_onSkillQueryChanged);
     _titleController.dispose();
     _descriptionController.dispose();
     _skillController.dispose();
@@ -43,6 +87,24 @@ class _CreateRoleScreenState extends State<CreateRoleScreen> {
 
   void _onInputsChanged() {
     if (mounted) setState(() {});
+  }
+
+  void _onSkillQueryChanged() {
+    if (!mounted) return;
+    setState(() {
+      _skillQuery = _skillController.text.trim();
+    });
+  }
+
+  List<String> get _filteredSkillSuggestions {
+    if (_skillQuery.isEmpty) return const [];
+    final q = _skillQuery.toLowerCase();
+    return _commonTechSkills
+        .where((skill) =>
+            skill.toLowerCase().contains(q) &&
+            !_skills.any((s) => s.toLowerCase() == skill.toLowerCase()))
+        .take(6)
+        .toList();
   }
 
   void _addSkill([String? raw]) {
@@ -64,11 +126,31 @@ class _CreateRoleScreenState extends State<CreateRoleScreen> {
     });
   }
 
-  Project get _liveProjectPreview => CompanyMockStore.generateProjectPreview(
+  Project get _generatedProject => CompanyMockStore.generateProjectPreview(
         title: _titleController.text,
         level: _selectedLevel,
         skills: _skills,
       );
+
+  Future<void> _handleCreateProject() async {
+    if (_titleController.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Enter a role title first to create a project.'),
+        ),
+      );
+      return;
+    }
+
+    setState(() => _isGeneratingProject = true);
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    if (!mounted) return;
+    setState(() {
+      _isGeneratingProject = false;
+      _projectCreated = true;
+      _projectExpanded = true;
+    });
+  }
 
   Future<void> _publishRole() async {
     if (!_formKey.currentState!.validate()) return;
@@ -95,14 +177,14 @@ class _CreateRoleScreenState extends State<CreateRoleScreen> {
         description: _descriptionController.text,
         level: _selectedLevel,
         skills: List<String>.from(_skills),
-        generatedProject: _liveProjectPreview,
+        generatedProject: _generatedProject,
       );
 
       setState(() => _isPublishing = false);
 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Role published! AI take-home project is now active.'),
+          content: Text('Role published! Take-home project is now active.'),
         ),
       );
 
@@ -121,25 +203,12 @@ class _CreateRoleScreenState extends State<CreateRoleScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final preview = _liveProjectPreview;
+    final preview = _generatedProject;
+    final suggestions = _filteredSkillSuggestions;
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Create Role'),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: AppSpacing.screen),
-            child: Center(
-              child: Text(
-                'AI Auto-Project',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: AppColors.indigo,
-                      fontWeight: FontWeight.w600,
-                    ),
-              ),
-            ),
-          ),
-        ],
       ),
       body: Form(
         key: _formKey,
@@ -287,7 +356,7 @@ class _CreateRoleScreenState extends State<CreateRoleScreen> {
                     textInputAction: TextInputAction.done,
                     onSubmitted: _addSkill,
                     decoration: const InputDecoration(
-                      hintText: 'Add a skill (e.g. Firebase, Dart)',
+                      hintText: 'Search or type a skill (e.g. Fireb...)',
                     ),
                   ),
                 ),
@@ -301,6 +370,39 @@ class _CreateRoleScreenState extends State<CreateRoleScreen> {
                 ),
               ],
             ),
+            if (suggestions.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: AppColors.white,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: AppColors.border),
+                ),
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: suggestions
+                      .map(
+                        (suggestion) => ActionChip(
+                          label: Text('+ $suggestion'),
+                          labelStyle:
+                              Theme.of(context).textTheme.bodySmall?.copyWith(
+                                    color: AppColors.indigo,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                          backgroundColor:
+                              AppColors.indigo.withValues(alpha: 0.07),
+                          side: BorderSide(
+                            color: AppColors.indigo.withValues(alpha: 0.25),
+                          ),
+                          onPressed: () => _addSkill(suggestion),
+                        ),
+                      )
+                      .toList(),
+                ),
+              ),
+            ],
             if (_skills.isNotEmpty) ...[
               const SizedBox(height: AppSpacing.s),
               Wrap(
@@ -317,129 +419,189 @@ class _CreateRoleScreenState extends State<CreateRoleScreen> {
               ),
             ],
             const SizedBox(height: AppSpacing.l),
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: AppColors.indigo.withValues(alpha: 0.05),
-                borderRadius: BorderRadius.circular(AppSpacing.radius),
-                border: Border.all(
-                  color: AppColors.indigo.withValues(alpha: 0.45),
-                  width: 1.5,
+            if (!_projectCreated)
+              SizedBox(
+                width: double.infinity,
+                height: AppSpacing.buttonHeight,
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.indigo,
+                    side: const BorderSide(color: AppColors.indigo, width: 1.5),
+                    backgroundColor: AppColors.indigo.withValues(alpha: 0.05),
+                  ),
+                  onPressed:
+                      _isGeneratingProject ? null : _handleCreateProject,
+                  icon: _isGeneratingProject
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.auto_awesome, size: 18),
+                  label: Text(
+                    _isGeneratingProject
+                        ? 'Creating Project...'
+                        : 'Create Take-Home Project',
+                  ),
+                ),
+              )
+            else
+              Container(
+                decoration: BoxDecoration(
+                  color: AppColors.indigo.withValues(alpha: 0.05),
+                  borderRadius: BorderRadius.circular(AppSpacing.radius),
+                  border: Border.all(
+                    color: AppColors.indigo.withValues(alpha: 0.45),
+                    width: 1.5,
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    InkWell(
+                      onTap: () => setState(
+                          () => _projectExpanded = !_projectExpanded),
+                      borderRadius: BorderRadius.circular(AppSpacing.radius),
+                      child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.assignment_outlined,
+                              size: 18,
+                              color: AppColors.indigo,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'Take-Home Project',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodyMedium
+                                    ?.copyWith(
+                                      color: AppColors.indigo,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: AppColors.white,
+                                borderRadius: BorderRadius.circular(6),
+                                border: Border.all(color: AppColors.border),
+                              ),
+                              child: Text(
+                                '3 days',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodySmall
+                                    ?.copyWith(
+                                      color: AppColors.indigo,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Icon(
+                              _projectExpanded
+                                  ? Icons.keyboard_arrow_up_rounded
+                                  : Icons.keyboard_arrow_down_rounded,
+                              color: AppColors.indigo,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    if (_projectExpanded)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.all(AppSpacing.m),
+                              decoration: BoxDecoration(
+                                color: AppColors.white,
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: AppColors.border),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'PROJECT BRIEF',
+                                    style:
+                                        Theme.of(context).textTheme.labelSmall,
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    preview.brief,
+                                    style:
+                                        Theme.of(context).textTheme.bodyMedium,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: AppSpacing.s),
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.all(AppSpacing.m),
+                              decoration: BoxDecoration(
+                                color: AppColors.slate,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'EXPECTED FOLDER STRUCTURE',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .labelSmall
+                                        ?.copyWith(
+                                          color: AppColors.white
+                                              .withValues(alpha: 0.65),
+                                        ),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    preview.folderStructure,
+                                    style: AppTheme.mono.copyWith(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w400,
+                                      color: AppColors.white,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: AppSpacing.s),
+                            Row(
+                              children: [
+                                const Icon(
+                                  Icons.lock_outline,
+                                  size: 14,
+                                  color: AppColors.grey,
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    'A private grading rubric is automatically generated when you publish.',
+                                    style:
+                                        Theme.of(context).textTheme.bodySmall,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
                 ),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      const Icon(
-                        Icons.auto_awesome,
-                        size: 16,
-                        color: AppColors.indigo,
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          'AI Take-Home Project Preview',
-                          style:
-                              Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                    color: AppColors.indigo,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                        ),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: AppColors.white,
-                          borderRadius: BorderRadius.circular(6),
-                          border: Border.all(color: AppColors.border),
-                        ),
-                        child: Text(
-                          'Auto-Synced',
-                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                color: AppColors.indigo,
-                              ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(AppSpacing.m),
-                    decoration: BoxDecoration(
-                      color: AppColors.white,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: AppColors.border),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'PROJECT BRIEF',
-                          style: Theme.of(context).textTheme.labelSmall,
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          preview.brief,
-                          style: Theme.of(context).textTheme.bodyMedium,
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.s),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(AppSpacing.m),
-                    decoration: BoxDecoration(
-                      color: AppColors.slate,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'EXPECTED FOLDER STRUCTURE',
-                          style:
-                              Theme.of(context).textTheme.labelSmall?.copyWith(
-                                    color: AppColors.white
-                                        .withValues(alpha: 0.65),
-                                  ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          preview.folderStructure,
-                          style: AppTheme.mono.copyWith(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w400,
-                            color: AppColors.white,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.s),
-                  Row(
-                    children: [
-                      const Icon(
-                        Icons.lock_outline,
-                        size: 14,
-                        color: AppColors.grey,
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          'A private AI grading rubric is automatically generated when you publish.',
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
           ],
         ),
       ),

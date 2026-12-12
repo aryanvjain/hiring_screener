@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/models/application.dart';
 import '../../core/models/job.dart';
@@ -19,6 +20,7 @@ class CompanyJobDetailsScreen extends StatefulWidget {
 
 class _CompanyJobDetailsScreenState extends State<CompanyJobDetailsScreen> {
   final CompanyMockStore _store = CompanyMockStore.instance;
+  bool _projectExpanded = false;
 
   @override
   void initState() {
@@ -42,6 +44,22 @@ class _CompanyJobDetailsScreenState extends State<CompanyJobDetailsScreen> {
     if (routeArgs is String) return routeArgs;
     if (routeArgs is Job) return routeArgs.id;
     return null;
+  }
+
+  Future<void> _openStarterRepo(String url) async {
+    final uri = Uri.tryParse(url);
+    if (uri != null &&
+        await launchUrl(
+          uri,
+          mode: LaunchMode.platformDefault,
+          webOnlyWindowName: '_blank',
+        )) {
+      return;
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Could not open $url')),
+    );
   }
 
   Future<void> _confirmCloseRole(Job job) async {
@@ -239,7 +257,6 @@ class _CompanyJobDetailsScreenState extends State<CompanyJobDetailsScreen> {
           const SizedBox(height: AppSpacing.m),
           if (project != null)
             Container(
-              padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
                 color: AppColors.indigo.withValues(alpha: 0.05),
                 borderRadius: BorderRadius.circular(AppSpacing.radius),
@@ -250,75 +267,129 @@ class _CompanyJobDetailsScreenState extends State<CompanyJobDetailsScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    children: [
-                      const Icon(
-                        Icons.auto_awesome,
-                        size: 16,
-                        color: AppColors.indigo,
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          'AI Take-Home Project',
-                          style:
-                              Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  InkWell(
+                    onTap: () =>
+                        setState(() => _projectExpanded = !_projectExpanded),
+                    borderRadius: BorderRadius.circular(AppSpacing.radius),
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.assignment_outlined,
+                            size: 18,
+                            color: AppColors.indigo,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Take-Home Project',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodyMedium
+                                  ?.copyWith(
                                     color: AppColors.indigo,
                                     fontWeight: FontWeight.w700,
                                   ),
-                        ),
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 8, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: AppColors.white,
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(color: AppColors.border),
+                            ),
+                            child: Text(
+                              '3 days',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall
+                                  ?.copyWith(
+                                    color: AppColors.indigo,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Icon(
+                            _projectExpanded
+                                ? Icons.keyboard_arrow_up_rounded
+                                : Icons.keyboard_arrow_down_rounded,
+                            color: AppColors.indigo,
+                          ),
+                        ],
                       ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: AppColors.white,
-                          borderRadius: BorderRadius.circular(6),
-                          border: Border.all(color: AppColors.border),
-                        ),
-                        child: Text(
-                          '3 days',
-                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                color: AppColors.indigo,
-                                fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  if (_projectExpanded)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            project.brief,
+                            style: Theme.of(context).textTheme.bodyMedium,
+                          ),
+                          const SizedBox(height: AppSpacing.m),
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(AppSpacing.m),
+                            decoration: BoxDecoration(
+                              color: AppColors.slate,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Text(
+                              project.folderStructure,
+                              style: AppTheme.mono.copyWith(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w400,
+                                color: AppColors.white,
                               ),
-                        ),
+                            ),
+                          ),
+                          if (project.starterRepoUrl != null &&
+                              project.starterRepoUrl!.isNotEmpty) ...[
+                            const SizedBox(height: AppSpacing.s),
+                            InkWell(
+                              onTap: () =>
+                                  _openStarterRepo(project.starterRepoUrl!),
+                              borderRadius: BorderRadius.circular(8),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 10, vertical: 8),
+                                decoration: BoxDecoration(
+                                  color: AppColors.white,
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(color: AppColors.border),
+                                ),
+                                child: Row(
+                                  children: [
+                                    const Icon(Icons.link_rounded,
+                                        size: 16, color: AppColors.indigo),
+                                    const SizedBox(width: 6),
+                                    Expanded(
+                                      child: Text(
+                                        project.starterRepoUrl!,
+                                        style: AppTheme.mono.copyWith(
+                                          fontSize: 11,
+                                          color: AppColors.indigo,
+                                          decoration: TextDecoration.underline,
+                                        ),
+                                      ),
+                                    ),
+                                    const Icon(Icons.open_in_new_rounded,
+                                        size: 14, color: AppColors.indigo),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: AppSpacing.s),
-                  Text(
-                    project.brief,
-                    style: Theme.of(context).textTheme.bodyMedium,
-                  ),
-                  const SizedBox(height: AppSpacing.m),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(AppSpacing.m),
-                    decoration: BoxDecoration(
-                      color: AppColors.slate,
-                      borderRadius: BorderRadius.circular(10),
                     ),
-                    child: Text(
-                      project.folderStructure,
-                      style: AppTheme.mono.copyWith(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w400,
-                        color: AppColors.white,
-                      ),
-                    ),
-                  ),
-                  if (project.starterRepoUrl != null &&
-                      project.starterRepoUrl!.isNotEmpty) ...[
-                    const SizedBox(height: AppSpacing.s),
-                    Text(
-                      'Starter Repo: ${project.starterRepoUrl}',
-                      style: AppTheme.mono.copyWith(
-                        fontSize: 11,
-                        color: AppColors.indigo,
-                      ),
-                    ),
-                  ],
                 ],
               ),
             ),

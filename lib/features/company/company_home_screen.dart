@@ -182,20 +182,9 @@ class _CompanyHomeScreenState extends State<CompanyHomeScreen> {
             ),
           ),
           const SizedBox(height: AppSpacing.l),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                'Posted Roles (${jobs.length})',
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              Text(
-                'Tap role for details',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: AppColors.indigo,
-                    ),
-              ),
-            ],
+          Text(
+            'Posted Roles (${jobs.length})',
+            style: Theme.of(context).textTheme.titleMedium,
           ),
           const SizedBox(height: AppSpacing.m),
           if (jobs.isEmpty)
@@ -264,7 +253,10 @@ class _KpiTile extends StatelessWidget {
           const SizedBox(height: 2),
           Text(
             label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  fontSize: 11,
                   color: AppColors.white.withValues(alpha: 0.72),
                 ),
           ),
@@ -360,14 +352,18 @@ class _RoleCard extends StatelessWidget {
               const Divider(),
               const SizedBox(height: 10),
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    '$applicantCount Applicants · $gradedCount Graded',
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
+                  Expanded(
+                    child: Text(
+                      '$applicantCount Applicants · $gradedCount Graded',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                    ),
                   ),
+                  const SizedBox(width: AppSpacing.s),
                   Text(
                     'Manage Role →',
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(

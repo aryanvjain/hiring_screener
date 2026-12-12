@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/models/application.dart';
 import '../../core/models/score_item.dart';
@@ -18,8 +19,6 @@ class CandidateDetailScreen extends StatefulWidget {
 
 class _CandidateDetailScreenState extends State<CandidateDetailScreen> {
   final CompanyMockStore _store = CompanyMockStore.instance;
-  bool _isLoading = false;
-  String? _errorMessage;
 
   String? get _resolvedApplicationId {
     if (widget.applicationId != null) return widget.applicationId;
@@ -29,20 +28,33 @@ class _CandidateDetailScreenState extends State<CandidateDetailScreen> {
     return null;
   }
 
-  Future<void> _reload() async {
-    setState(() {
-      _isLoading = true;
-      _errorMessage = null;
-    });
-    await Future<void>.delayed(const Duration(milliseconds: 250));
+  Future<void> _copyText(String label, String value) async {
+    await Clipboard.setData(ClipboardData(text: value));
     if (!mounted) return;
-    setState(() => _isLoading = false);
-  }
-
-  void _copyLink(String label, String url) {
-    Clipboard.setData(ClipboardData(text: url));
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text('$label copied to clipboard')),
+    );
+  }
+
+  Future<void> _openLink(String label, String url) async {
+    final uri = Uri.tryParse(url);
+    if (uri != null &&
+        await launchUrl(
+          uri,
+          mode: LaunchMode.platformDefault,
+          webOnlyWindowName: '_blank',
+        )) {
+      return;
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Could not open $label: $url'),
+        action: SnackBarAction(
+          label: 'Copy',
+          onPressed: () => _copyText(label, url),
+        ),
+      ),
     );
   }
 
@@ -50,329 +62,338 @@ class _CandidateDetailScreenState extends State<CandidateDetailScreen> {
   Widget build(BuildContext context) {
     final application = _store.getApplicationById(_resolvedApplicationId);
 
+    if (application == null) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Candidate Report')),
+        body: ScreenEmptyState(
+          icon: Icons.person_off_outlined,
+          title: 'Candidate not found',
+          subtitle: 'This submission could not be loaded.',
+          actionLabel: 'Back to Shortlist',
+          onAction: () => Navigator.pop(context),
+        ),
+      );
+    }
+
+    final job = _store.getJobById(application.jobId);
+    final jobApps = _store.applicationsForJob(application.jobId);
+    final rankIndex = jobApps.indexWhere((a) => a.id == application.id);
+    final rankLabel = rankIndex >= 0 ? 'Rank #${rankIndex + 1}' : 'Candidate';
+    final isGraded = application.status == ApplicationStatus.graded &&
+        application.score != null;
+
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Candidate Evaluation'),
+        title: const Text('Candidate Report'),
         actions: [
-          if (application != null)
+          if (isGraded)
             Padding(
               padding: const EdgeInsets.only(right: AppSpacing.screen),
               child: Center(
-                child: StatusPill.forApplication(application),
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: AppColors.amber.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    rankLabel,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: AppColors.amber,
+                          fontWeight: FontWeight.w700,
+                        ),
+                  ),
+                ),
               ),
             ),
         ],
       ),
-      body: _buildBody(application),
-    );
-  }
-
-  Widget _buildBody(Application? app) {
-    if (_isLoading) {
-      return const ScreenLoadingState(
-        message: 'Loading candidate evaluation...',
-      );
-    }
-    if (_errorMessage != null) {
-      return ScreenErrorState(message: _errorMessage!, onRetry: _reload);
-    }
-    if (app == null) {
-      return ScreenEmptyState(
-        icon: Icons.person_off_outlined,
-        title: 'Candidate not found',
-        subtitle: 'Return to the shortlist to select a candidate submission.',
-        actionLabel: 'Back to Shortlist',
-        onAction: () => Navigator.pop(context),
-      );
-    }
-
-    final isGraded =
-        app.status == ApplicationStatus.graded && app.score != null;
-
-    return ListView(
-      padding: const EdgeInsets.all(AppSpacing.screen),
-      children: [
-        Container(
-          padding: const EdgeInsets.all(AppSpacing.l),
-          decoration: BoxDecoration(
-            color: AppColors.slate,
-            borderRadius: BorderRadius.circular(AppSpacing.radius),
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      app.jobTitle,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: AppColors.indigo,
-                            fontWeight: FontWeight.w600,
-                          ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      app.candidateName,
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            color: AppColors.white,
-                          ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      app.submittedAt != null
-                          ? 'Submitted ${formatRelativeDate(app.submittedAt)}'
-                          : 'Applied ${formatRelativeDate(app.appliedAt)}',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: AppColors.white.withValues(alpha: 0.7),
-                          ),
-                    ),
-                  ],
-                ),
-              ),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                decoration: BoxDecoration(
-                  color: (isGraded ? AppColors.emerald : AppColors.amber)
-                      .withValues(alpha: 0.16),
-                  borderRadius: BorderRadius.circular(AppSpacing.radius),
-                  border: Border.all(
-                    color: (isGraded ? AppColors.emerald : AppColors.amber)
-                        .withValues(alpha: 0.45),
-                  ),
-                ),
-                child: Column(
-                  children: [
-                    Text(
-                      isGraded ? '${app.score!.round()}/100' : '--/100',
-                      style: AppTheme.mono.copyWith(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w700,
-                        color: isGraded ? AppColors.emerald : AppColors.amber,
+      body: ListView(
+        padding: const EdgeInsets.all(AppSpacing.screen),
+        children: [
+          Container(
+            padding: const EdgeInsets.all(AppSpacing.m),
+            decoration: BoxDecoration(
+              color: AppColors.slate,
+              borderRadius: BorderRadius.circular(AppSpacing.radius),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (job != null) ...[
+                        Text(
+                          job.title,
+                          style:
+                              Theme.of(context).textTheme.bodySmall?.copyWith(
+                                    color: AppColors.white.withValues(
+                                      alpha: 0.72,
+                                    ),
+                                  ),
+                        ),
+                        const SizedBox(height: 4),
+                      ],
+                      Text(
+                        application.candidateName,
+                        style: Theme.of(context)
+                            .textTheme
+                            .headlineMedium
+                            ?.copyWith(color: AppColors.white),
                       ),
+                      const SizedBox(height: 6),
+                      StatusPill.forApplication(application),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.m),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: AppColors.white.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: isGraded
+                          ? AppColors.emerald.withValues(alpha: 0.5)
+                          : AppColors.white.withValues(alpha: 0.16),
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      isGraded ? 'Total Score' : 'Pending',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color:
-                                isGraded ? AppColors.emerald : AppColors.amber,
-                          ),
-                    ),
-                  ],
+                  ),
+                  child: Column(
+                    children: [
+                      Text(
+                        isGraded ? '${application.score!.round()}' : '--',
+                        style: AppTheme.mono.copyWith(
+                          fontSize: 24,
+                          fontWeight: FontWeight.w700,
+                          color: isGraded
+                              ? AppColors.emerald
+                              : AppColors.white,
+                        ),
+                      ),
+                      Text(
+                        '/ 100',
+                        style: AppTheme.mono.copyWith(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w400,
+                          color: AppColors.white.withValues(alpha: 0.7),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpacing.m),
+          if (application.repoUrl != null &&
+              application.repoUrl!.isNotEmpty) ...[
+            Card(
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: () =>
+                    _openLink('GitHub Repository', application.repoUrl!),
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.code_rounded,
+                          size: 20, color: AppColors.indigo),
+                      const SizedBox(width: AppSpacing.s),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'GitHub Repository',
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              application.repoUrl!,
+                              style: AppTheme.mono.copyWith(
+                                fontSize: 12,
+                                color: AppColors.indigo,
+                                decoration: TextDecoration.underline,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Copy repository link',
+                        onPressed: () => _copyText(
+                            'Repository URL', application.repoUrl!),
+                        icon: const Icon(Icons.copy_rounded, size: 18),
+                      ),
+                      const Icon(Icons.open_in_new_rounded,
+                          size: 18, color: AppColors.indigo),
+                    ],
+                  ),
                 ),
               ),
-            ],
-          ),
-        ),
-        const SizedBox(height: AppSpacing.m),
-        _LinkCard(
-          icon: Icons.code_rounded,
-          label: 'GitHub Repository',
-          value: app.repoUrl ?? 'Not submitted yet',
-          onCopy: app.repoUrl != null
-              ? () => _copyLink('Repository URL', app.repoUrl!)
-              : null,
-        ),
-        const SizedBox(height: AppSpacing.s),
-        _LinkCard(
-          icon: Icons.description_outlined,
-          label: 'Candidate Resume',
-          value: (app.resumeUrl != null && app.resumeUrl!.isNotEmpty)
-              ? app.resumeUrl!
-              : 'No resume provided',
-          onCopy: (app.resumeUrl != null && app.resumeUrl!.isNotEmpty)
-              ? () => _copyLink('Resume URL', app.resumeUrl!)
-              : null,
-        ),
-        const SizedBox(height: AppSpacing.m),
-        Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: AppColors.indigo.withValues(alpha: 0.06),
-            borderRadius: BorderRadius.circular(AppSpacing.radius),
-            border: Border(
-              left: const BorderSide(color: AppColors.indigo, width: 4),
-              top: BorderSide(color: AppColors.indigo.withValues(alpha: 0.25)),
-              right:
-                  BorderSide(color: AppColors.indigo.withValues(alpha: 0.25)),
-              bottom:
-                  BorderSide(color: AppColors.indigo.withValues(alpha: 0.25)),
             ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'AI Usage Note',
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: AppColors.indigo,
-                      fontWeight: FontWeight.w700,
-                    ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                (app.aiUsageNote != null && app.aiUsageNote!.isNotEmpty)
-                    ? app.aiUsageNote!
-                    : 'No AI usage note submitted yet.',
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: AppSpacing.l),
-        Text(
-          'Rubric Score Breakdown',
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
-        const SizedBox(height: AppSpacing.s),
-        if (app.breakdown.isEmpty)
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Row(
-                children: [
-                  const Icon(
-                    Icons.hourglass_top_rounded,
-                    color: AppColors.amber,
-                    size: 20,
+            const SizedBox(height: AppSpacing.m),
+          ],
+          if (application.resumeUrl != null &&
+              application.resumeUrl!.isNotEmpty) ...[
+            Card(
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: () => _openLink('Resume', application.resumeUrl!),
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.description_outlined,
+                          size: 20, color: AppColors.slate),
+                      const SizedBox(width: AppSpacing.s),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Candidate Resume',
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              application.resumeUrl!,
+                              style: AppTheme.mono.copyWith(
+                                fontSize: 12,
+                                color: AppColors.indigo,
+                                decoration: TextDecoration.underline,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Copy resume link',
+                        onPressed: () =>
+                            _copyText('Resume URL', application.resumeUrl!),
+                        icon: const Icon(Icons.copy_rounded, size: 18),
+                      ),
+                      const Icon(Icons.open_in_new_rounded,
+                          size: 18, color: AppColors.indigo),
+                    ],
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      app.status == ApplicationStatus.submitted
-                          ? 'AI is reviewing your code. Criterion scores and explanations will appear here shortly.'
-                          : 'Waiting for candidate repository submission before AI grading.',
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
-          )
-        else
-          ...app.breakdown.map(
-            (item) => Padding(
-              padding: const EdgeInsets.only(bottom: AppSpacing.s),
-              child: _CriterionScoreCard(item: item),
-            ),
-          ),
-        if (app.feedback != null && app.feedback!.isNotEmpty) ...[
-          const SizedBox(height: AppSpacing.m),
-          Card(
-            child: Padding(
+            const SizedBox(height: AppSpacing.m),
+          ],
+          if (application.aiUsageNote != null &&
+              application.aiUsageNote!.isNotEmpty) ...[
+            Container(
               padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: AppColors.indigo.withValues(alpha: 0.06),
+                borderRadius: BorderRadius.circular(AppSpacing.radius),
+                border: const Border(
+                  left: BorderSide(color: AppColors.indigo, width: 3.5),
+                ),
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Overall AI Evaluation',
-                    style: Theme.of(context).textTheme.titleMedium,
+                    'CANDIDATE AI USAGE NOTE',
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: AppColors.indigo,
+                        ),
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    app.feedback!,
-                    style: Theme.of(context).textTheme.bodyMedium,
+                    '“${application.aiUsageNote!}”',
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          fontStyle: FontStyle.italic,
+                        ),
                   ),
                 ],
               ),
             ),
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-class _LinkCard extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final String value;
-  final VoidCallback? onCopy;
-
-  const _LinkCard({
-    required this.icon,
-    required this.label,
-    required this.value,
-    this.onCopy,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final hasLink = onCopy != null;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        child: Row(
-          children: [
-            Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(
-                color: AppColors.surface,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: AppColors.border),
-              ),
-              child: Icon(
-                icon,
-                size: 18,
-                color: hasLink ? AppColors.indigo : AppColors.grey,
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(label, style: Theme.of(context).textTheme.bodySmall),
-                  const SizedBox(height: 2),
-                  Text(
-                    value,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: hasLink
-                        ? AppTheme.mono.copyWith(
-                            fontSize: 12,
-                            color: AppColors.indigo,
-                          )
-                        : Theme.of(context).textTheme.bodyMedium?.copyWith(
-                              color: AppColors.grey,
-                            ),
-                  ),
-                ],
-              ),
-            ),
-            if (hasLink)
-              IconButton(
-                tooltip: 'Copy link',
-                onPressed: onCopy,
-                icon: const Icon(
-                  Icons.copy_rounded,
-                  size: 18,
-                  color: AppColors.grey,
+            const SizedBox(height: AppSpacing.l),
+          ],
+          if (!isGraded)
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(AppSpacing.m),
+                child: Row(
+                  children: [
+                    const Icon(Icons.hourglass_top_rounded,
+                        color: AppColors.amber),
+                    const SizedBox(width: AppSpacing.m),
+                    Expanded(
+                      child: Text(
+                        application.status == ApplicationStatus.submitted
+                            ? 'This repository is currently being evaluated by the AI grader. Detailed rubric scores will appear once complete.'
+                            : 'This candidate has not submitted a repository yet.',
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ),
+                    ),
+                  ],
                 ),
               ),
+            )
+          else ...[
+            Text(
+              'Rubric Score Breakdown',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: AppSpacing.m),
+            ...application.breakdown.map(
+              (item) => Padding(
+                padding: const EdgeInsets.only(bottom: AppSpacing.s),
+                child: _BreakdownCard(item: item),
+              ),
+            ),
+            if (application.feedback != null &&
+                application.feedback!.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.m),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Evaluation Summary',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        application.feedback!,
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ],
-        ),
+        ],
       ),
     );
   }
 }
 
-class _CriterionScoreCard extends StatelessWidget {
+class _BreakdownCard extends StatelessWidget {
   final ScoreItem item;
 
-  const _CriterionScoreCard({required this.item});
+  const _BreakdownCard({required this.item});
 
   @override
   Widget build(BuildContext context) {
-    final ratio = item.maxPoints <= 0
-        ? 0.0
-        : (item.points / item.maxPoints).clamp(0.0, 1.0);
-    final scoreColor = ratio >= 0.75
+    final ratio =
+        item.maxPoints == 0 ? 0.0 : (item.points / item.maxPoints).clamp(0.0, 1.0);
+    final barColor = ratio >= 0.85
         ? AppColors.emerald
-        : (ratio >= 0.5 ? AppColors.indigo : AppColors.amber);
+        : ratio >= 0.65
+            ? AppColors.indigo
+            : AppColors.amber;
 
     return Card(
       child: Padding(
@@ -390,31 +411,30 @@ class _CriterionScoreCard extends StatelessWidget {
                         ),
                   ),
                 ),
+                const SizedBox(width: AppSpacing.s),
                 Text(
                   '${item.points.round()} / ${item.maxPoints.round()}',
                   style: AppTheme.mono.copyWith(
                     fontSize: 13,
-                    color: scoreColor,
+                    color: barColor,
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: AppSpacing.s),
             ClipRRect(
-              borderRadius: BorderRadius.circular(999),
+              borderRadius: BorderRadius.circular(4),
               child: LinearProgressIndicator(
                 value: ratio,
                 minHeight: 6,
                 backgroundColor: AppColors.border,
-                valueColor: AlwaysStoppedAnimation<Color>(scoreColor),
+                valueColor: AlwaysStoppedAnimation<Color>(barColor),
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: AppSpacing.s),
             Text(
               item.reason,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: AppColors.slate,
-                  ),
+              style: Theme.of(context).textTheme.bodySmall,
             ),
           ],
         ),
