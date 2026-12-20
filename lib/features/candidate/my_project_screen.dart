@@ -1,10 +1,13 @@
-
+import '../../core/models/application.dart';
 import 'package:flutter/material.dart';
-
 import '../../core/theme.dart';
 
 class MyProjectScreen extends StatefulWidget {
-  const MyProjectScreen({super.key});
+  final Application application;
+  const MyProjectScreen({
+    super.key,
+    required this.application,
+  });
 
   @override
   State<MyProjectScreen> createState() => _MyProjectScreenState();
@@ -19,7 +22,7 @@ class _MyProjectScreenState extends State<MyProjectScreen> {
   @override
   void initState() {
     super.initState();
-    _deadline = DateTime.now().add(const Duration(days: 3));
+    _deadline = widget.application.dueAt!;
   }
 
   @override
@@ -54,7 +57,7 @@ class _MyProjectScreenState extends State<MyProjectScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('My Project'),
+        title: const Text('My Projects'),
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(AppSpacing.screen),
@@ -172,7 +175,7 @@ class _MyProjectScreenState extends State<MyProjectScreen> {
         ),
         const SizedBox(height: 12),
         Text(
-          'Applied AI Engineer',
+          widget.application.jobTitle,
           style: Theme.of(context).textTheme.headlineMedium,
         ),
         const SizedBox(height: 5),

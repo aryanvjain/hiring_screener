@@ -1,20 +1,26 @@
-
 import 'package:flutter/material.dart';
 
 import '../../core/models/job.dart';
 import '../../core/theme.dart';
 
-class RoleDetailScreen extends StatelessWidget {
+class RoleDetailScreen extends StatefulWidget {
   const RoleDetailScreen({super.key});
 
   @override
+  State<RoleDetailScreen> createState() => _RoleDetailScreenState();
+}
+
+class _RoleDetailScreenState extends State<RoleDetailScreen> {
+  @override
   Widget build(BuildContext context) {
-    final job = ModalRoute.of(context)!.settings.arguments as Job;
+    final args =
+        ModalRoute.of(context)!.settings.arguments as Map<String, dynamic>;
+
+    final job = args['job'] as Job;
+    final isApplied = args['isApplied'] as bool;
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Role Details'),
-      ),
+      appBar: AppBar(title: const Text('Role Details')),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(AppSpacing.screen),
         child: Column(
@@ -34,25 +40,19 @@ class RoleDetailScreen extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.l),
 
-            Text(
-              job.title,
-              style: Theme.of(context).textTheme.headlineMedium,
-            ),
+            Text(job.title, style: Theme.of(context).textTheme.headlineMedium),
             const SizedBox(height: AppSpacing.s),
 
             Text(
               job.companyName,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: AppColors.grey,
-                  ),
+              style: Theme.of(
+                context,
+              ).textTheme.bodyMedium?.copyWith(color: AppColors.grey),
             ),
             const SizedBox(height: AppSpacing.l),
 
             Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 12,
-                vertical: 8,
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               decoration: BoxDecoration(
                 color: AppColors.indigo.withValues(alpha: 0.08),
                 borderRadius: BorderRadius.circular(8),
@@ -75,9 +75,9 @@ class RoleDetailScreen extends StatelessWidget {
             const SizedBox(height: AppSpacing.s),
             Text(
               job.description,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    height: 1.6,
-                  ),
+              style: Theme.of(
+                context,
+              ).textTheme.bodyMedium?.copyWith(height: 1.6),
             ),
 
             const SizedBox(height: 28),
@@ -142,10 +142,7 @@ class RoleDetailScreen extends StatelessWidget {
                             'After applying, you will have 3 days '
                             'to complete and submit your take-home project.',
                             style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(
-                                  color: AppColors.grey,
-                                  height: 1.5,
-                                ),
+                                ?.copyWith(color: AppColors.grey, height: 1.5),
                           ),
                         ],
                       ),
@@ -161,11 +158,14 @@ class RoleDetailScreen extends StatelessWidget {
               width: double.infinity,
               height: AppSpacing.buttonHeight,
               child: ElevatedButton(
-                onPressed: () {},
-                child: const Text('Apply for this role'),
+                onPressed: isApplied
+                    ? null
+                    : () {
+                        Navigator.pop(context, true);
+                      },
+                child: Text(isApplied ? 'Applied' : 'Apply for this role'),
               ),
             ),
-
             const SizedBox(height: AppSpacing.l),
           ],
         ),
