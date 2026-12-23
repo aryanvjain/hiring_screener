@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/job_store.dart';
 import '../../core/models/application.dart';
 import '../../core/models/job.dart';
 import '../../core/routes.dart';
@@ -16,6 +17,9 @@ class CompanyHomeScreen extends StatefulWidget {
 
 class _CompanyHomeScreenState extends State<CompanyHomeScreen> {
   final CompanyMockStore _store = CompanyMockStore.instance;
+  final JobStore _jobStore = JobStore.instance;
+  final TextEditingController _searchController = TextEditingController();
+  String _searchQuery = '';
   bool _isLoading = false;
   String? _errorMessage;
 
@@ -23,11 +27,20 @@ class _CompanyHomeScreenState extends State<CompanyHomeScreen> {
   void initState() {
     super.initState();
     _store.addListener(_onStoreChanged);
+    _jobStore.ensureStarted();
+    _jobStore.addListener(_onStoreChanged);
+    _searchController.addListener(() {
+      if (mounted) {
+        setState(() => _searchQuery = _searchController.text.trim().toLowerCase());
+      }
+    });
   }
 
   @override
   void dispose() {
     _store.removeListener(_onStoreChanged);
+    _jobStore.removeListener(_onStoreChanged);
+    _searchController.dispose();
     super.dispose();
   }
 
@@ -42,9 +55,7 @@ class _CompanyHomeScreenState extends State<CompanyHomeScreen> {
     });
     await Future<void>.delayed(const Duration(milliseconds: 250));
     if (!mounted) return;
-    setState(() {
-      _isLoading = false;
-    });
+    setState(() => _isLoading = false);
   }
 
   void _openJobDetails(Job job) {
@@ -55,307 +66,570 @@ class _CompanyHomeScreenState extends State<CompanyHomeScreen> {
     );
   }
 
+  void _openCandidateDetail(Application app) {
+    Navigator.pushNamed(
+      context,
+      AppRoutes.candidateDetail,
+      arguments: app.id,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final jobs = _store.jobs;
-    final applications = _store.applications;
+    final allJobs = _jobStore.jobs;
+    final allApplications = _store.applications;
+
+    final filteredJobs = _searchQuery.isEmpty
+        ? allJobs
+        : allJobs.where((j) {
+            return j.title.toLowerCase().contains(_searchQuery) ||
+                j.skills.any((s) => s.toLowerCase().contains(_searchQuery));
+          }).toList();
+
+    final filteredApps = _searchQuery.isEmpty
+        ? allApplications
+        : allApplications.where((a) {
+            return a.candidateName.toLowerCase().contains(_searchQuery) ||
+                a.jobTitle.toLowerCase().contains(_searchQuery);
+          }).toList();
+
     final openRolesCount =
-        jobs.where((j) => j.status == JobStatus.open).length;
-    final gradedApps = applications
-        .where((a) => a.status == ApplicationStatus.graded && a.score != null)
-        .toList();
-    final avgScore = gradedApps.isEmpty
-        ? '--'
-        : '${(gradedApps.map((a) => a.score!).reduce((a, b) => a + b) / gradedApps.length).round()}%';
+        allJobs.where((j) => j.status == JobStatus.open).length;
 
     return Scaffold(
-      appBar: AppBar(
-        backgroundColor: AppColors.slate,
-        foregroundColor: AppColors.white,
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Company Workspace',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: AppColors.white.withValues(alpha: 0.72),
-                  ),
-            ),
-            Text(
-              CompanyMockStore.currentCompanyName,
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    color: AppColors.white,
-                  ),
-            ),
-          ],
-        ),
-        actions: [
-          IconButton(
-            tooltip: 'Log out',
-            onPressed: () => Navigator.pushReplacementNamed(
-              context,
-              AppRoutes.login,
-            ),
-            icon: const Icon(Icons.logout_rounded, size: 20),
-          ),
-        ],
-      ),
-      body: _buildBody(
-        jobs: jobs,
-        openRolesCount: openRolesCount,
-        totalSubmissions: applications.length,
-        avgScore: avgScore,
-      ),
-      bottomNavigationBar: SafeArea(
-        child: Container(
-          padding: const EdgeInsets.all(AppSpacing.screen),
-          decoration: const BoxDecoration(
-            color: AppColors.white,
-            border: Border(top: BorderSide(color: AppColors.border)),
-          ),
-          child: SizedBox(
-            width: double.infinity,
-            height: AppSpacing.buttonHeight,
-            child: ElevatedButton.icon(
-              onPressed: () =>
-                  Navigator.pushNamed(context, AppRoutes.createRole),
-              icon: const Icon(Icons.add, size: 20),
-              label: const Text('Post New Role'),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+      backgroundColor: const Color(0xFFF7F8FC),
+      body: SafeArea(
+        child: _isLoading
+            ? const ScreenLoadingState(message: 'Loading Hiring Hub...')
+            : _errorMessage != null
+                ? ScreenErrorState(message: _errorMessage!, onRetry: _reload)
+                : RefreshIndicator(
+                    color: AppColors.indigo,
+                    onRefresh: _reload,
+                    child: ListView(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                      children: [
+                        // Airy Editorial Header
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text(
+                                    'Hiring Hub',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 22,
+                                      fontWeight: FontWeight.w800,
+                                      color: Color(0xFF0F172A),
+                                      letterSpacing: -0.4,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Row(
+                                    children: [
+                                      Text(
+                                        '${_jobStore.companyName} · ',
+                                        style: const TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w600,
+                                          color: Color(0xFF64748B),
+                                        ),
+                                      ),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 7,
+                                          vertical: 2,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFFECFDF5),
+                                          borderRadius:
+                                              BorderRadius.circular(20),
+                                        ),
+                                        child: const Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            CircleAvatar(
+                                              radius: 3,
+                                              backgroundColor:
+                                                  Color(0xFF10B981),
+                                            ),
+                                            SizedBox(width: 4),
+                                            Text(
+                                              'Active',
+                                              style: TextStyle(
+                                                fontSize: 10,
+                                                fontWeight: FontWeight.w700,
+                                                color: Color(0xFF047857),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                            GestureDetector(
+                              onTap: () => Navigator.pushReplacementNamed(
+                                context,
+                                AppRoutes.login,
+                              ),
+                              child: const CircleAvatar(
+                                radius: 17,
+                                backgroundColor: Color(0xFFE0E7FF),
+                                child: Text(
+                                  'AJ',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w800,
+                                    color: Color(0xFF4338CA),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            OutlinedButton(
+                              onPressed: () => Navigator.pushNamed(
+                                context,
+                                AppRoutes.createRole,
+                              ),
+                              style: OutlinedButton.styleFrom(
+                                backgroundColor: Colors.white,
+                                foregroundColor: const Color(0xFF0F172A),
+                                side: const BorderSide(
+                                  color: Color(0xFFE2E8F0),
+                                ),
+                                shape: const StadiumBorder(),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 8,
+                                ),
+                                minimumSize: Size.zero,
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              ),
+                              child: const Text(
+                                '+ Post Role',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 16),
 
-  Widget _buildBody({
-    required List<Job> jobs,
-    required int openRolesCount,
-    required int totalSubmissions,
-    required String avgScore,
-  }) {
-    if (_isLoading) {
-      return const ScreenLoadingState(message: 'Loading posted roles...');
-    }
-    if (_errorMessage != null) {
-      return ScreenErrorState(message: _errorMessage!, onRetry: _reload);
-    }
-
-    return RefreshIndicator(
-      color: AppColors.indigo,
-      onRefresh: _reload,
-      child: ListView(
-        padding: const EdgeInsets.all(AppSpacing.screen),
-        children: [
-          Container(
-            padding: const EdgeInsets.all(AppSpacing.m),
-            decoration: BoxDecoration(
-              color: AppColors.slate,
-              borderRadius: BorderRadius.circular(AppSpacing.radius),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: _KpiTile(
-                    value: '$openRolesCount',
-                    label: 'Open Roles',
-                    valueColor: AppColors.white,
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.s),
-                Expanded(
-                  child: _KpiTile(
-                    value: '$totalSubmissions',
-                    label: 'Applicants',
-                    valueColor: AppColors.indigo,
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.s),
-                Expanded(
-                  child: _KpiTile(
-                    value: avgScore,
-                    label: 'Avg Score',
-                    valueColor: AppColors.emerald,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.l),
-          Text(
-            'Posted Roles (${jobs.length})',
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          const SizedBox(height: AppSpacing.m),
-          if (jobs.isEmpty)
-            ScreenEmptyState(
-              icon: Icons.work_outline_rounded,
-              title: 'No roles posted yet',
-              subtitle:
-                  'Post your first role and the AI will automatically generate a take-home project.',
-              actionLabel: 'Post New Role',
-              onAction: () =>
-                  Navigator.pushNamed(context, AppRoutes.createRole),
-            )
-          else
-            ...jobs.map((job) {
-              final jobApps = _store.applicationsForJob(job.id);
-              return Padding(
-                padding: const EdgeInsets.only(bottom: AppSpacing.m),
-                child: _RoleCard(
-                  job: job,
-                  applicantCount: jobApps.length,
-                  onTap: () => _openJobDetails(job),
-                ),
-              );
-            }),
-        ],
-      ),
-    );
-  }
-}
-
-class _KpiTile extends StatelessWidget {
-  final String value;
-  final String label;
-  final Color valueColor;
-
-  const _KpiTile({
-    required this.value,
-    required this.label,
-    required this.valueColor,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-      decoration: BoxDecoration(
-        color: AppColors.white.withValues(alpha: 0.06),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.white.withValues(alpha: 0.12)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            value,
-            style: AppTheme.mono.copyWith(
-              fontSize: 18,
-              fontWeight: FontWeight.w700,
-              color: valueColor,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  fontSize: 11,
-                  color: AppColors.white.withValues(alpha: 0.72),
-                ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _RoleCard extends StatelessWidget {
-  final Job job;
-  final int applicantCount;
-  final VoidCallback onTap;
-
-  const _RoleCard({
-    required this.job,
-    required this.applicantCount,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  StatusPill.forJob(job.status),
-                  const SizedBox(width: AppSpacing.s),
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: AppColors.surface,
-                      borderRadius: BorderRadius.circular(6),
-                      border: Border.all(color: AppColors.border),
-                    ),
-                    child: Text(
-                      job.level,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: AppColors.slate,
+                        // Search Bar Above Stats
+                        Container(
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(28),
+                            border: Border.all(color: const Color(0xFFE2E8F0)),
+                            boxShadow: const [
+                              BoxShadow(
+                                color: Color(0x0A0F172A),
+                                blurRadius: 10,
+                                offset: Offset(0, 2),
+                              ),
+                            ],
                           ),
+                          child: TextField(
+                            controller: _searchController,
+                            style: const TextStyle(fontSize: 13),
+                            decoration: const InputDecoration(
+                              hintText: 'Search roles, skills, or candidates...',
+                              hintStyle: TextStyle(
+                                fontSize: 12,
+                                color: Color(0xFF94A3B8),
+                              ),
+                              prefixIcon: Icon(
+                                Icons.search_rounded,
+                                size: 19,
+                                color: Color(0xFF94A3B8),
+                              ),
+                              border: InputBorder.none,
+                              enabledBorder: InputBorder.none,
+                              focusedBorder: InputBorder.none,
+                              contentPadding: EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 12,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+
+                        // Side-by-Side Open Roles & Applicants Stat Tiles
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Container(
+                                padding: const EdgeInsets.all(14),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFEEF2FF),
+                                  borderRadius: BorderRadius.circular(20),
+                                  border: Border.all(
+                                    color: const Color(0xFFE0E7FF),
+                                  ),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.spaceBetween,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          '$openRolesCount',
+                                          style: const TextStyle(
+                                            fontSize: 26,
+                                            fontWeight: FontWeight.w800,
+                                            color: Color(0xFF0F172A),
+                                            height: 1,
+                                          ),
+                                        ),
+                                        const CircleAvatar(
+                                          radius: 4.5,
+                                          backgroundColor: Color(0xFF10B981),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 10),
+                                    const Text(
+                                      'Open Roles',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w600,
+                                        color: Color(0xFF475569),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Container(
+                                padding: const EdgeInsets.all(14),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFECFDF5),
+                                  borderRadius: BorderRadius.circular(20),
+                                  border: Border.all(
+                                    color: const Color(0xFFD1FAE5),
+                                  ),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      '${allApplications.length}',
+                                      style: const TextStyle(
+                                        fontSize: 26,
+                                        fontWeight: FontWeight.w800,
+                                        color: Color(0xFF0F172A),
+                                        height: 1,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 10),
+                                    const Text(
+                                      'Applicants',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w600,
+                                        color: Color(0xFF475569),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 20),
+
+                        // Your Roles Carousel
+                        const Text(
+                          'Your Roles',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF0F172A),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        if (filteredJobs.isEmpty)
+                          const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 12),
+                            child: Text(
+                              'No roles match your search.',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: Color(0xFF64748B),
+                              ),
+                            ),
+                          )
+                        else
+                          SizedBox(
+                            height: 92,
+                            child: ListView.separated(
+                              scrollDirection: Axis.horizontal,
+                              itemCount: filteredJobs.length,
+                              separatorBuilder: (_, __) =>
+                                  const SizedBox(width: 10),
+                              itemBuilder: (context, index) {
+                                final job = filteredJobs[index];
+                                final isFirst = index == 0;
+                                return InkWell(
+                                  onTap: () => _openJobDetails(job),
+                                  borderRadius: BorderRadius.circular(18),
+                                  child: Container(
+                                    width: 196,
+                                    padding: const EdgeInsets.all(12),
+                                    decoration: BoxDecoration(
+                                      color: isFirst
+                                          ? const Color(0xFFF5F3FF)
+                                          : Colors.white,
+                                      borderRadius: BorderRadius.circular(18),
+                                      border: Border.all(
+                                        color: isFirst
+                                            ? const Color(0xFF818CF8)
+                                            : const Color(0xFFE2E8F0),
+                                      ),
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        Text(
+                                          job.title,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w800,
+                                            color: Color(0xFF0F172A),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 3),
+                                        Text(
+                                          job.level,
+                                          style: const TextStyle(
+                                            fontSize: 11,
+                                            color: Color(0xFF64748B),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 6),
+                                        Text(
+                                          job.skills.isNotEmpty
+                                              ? job.skills.first
+                                              : 'Engineering',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.w700,
+                                            color: isFirst
+                                                ? AppColors.indigo
+                                                : const Color(0xFF64748B),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+                        const SizedBox(height: 22),
+
+                        // Live Applicant Spotlight
+                        const Text(
+                          'Live Applicant Spotlight',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF0F172A),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        ...filteredApps.take(4).map((app) {
+                          final job = _jobStore.getJobById(app.jobId);
+                          final isTop = (app.score ?? 0) >= 90;
+                          final initials = app.candidateName
+                              .split(' ')
+                              .where((p) => p.isNotEmpty)
+                              .take(2)
+                              .map((p) => p[0].toUpperCase())
+                              .join();
+                          return Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: InkWell(
+                              onTap: () => _openCandidateDetail(app),
+                              borderRadius: BorderRadius.circular(18),
+                              child: Container(
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(18),
+                                  border: Border.all(
+                                    color: const Color(0xFFE2E8F0),
+                                  ),
+                                  boxShadow: const [
+                                    BoxShadow(
+                                      color: Color(0x080F172A),
+                                      blurRadius: 12,
+                                      offset: Offset(0, 3),
+                                    ),
+                                  ],
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        CircleAvatar(
+                                          radius: 18,
+                                          backgroundColor: isTop
+                                              ? const Color(0xFFFFE4E6)
+                                              : const Color(0xFFE0F2FE),
+                                          child: Text(
+                                            initials,
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w800,
+                                              color: isTop
+                                                  ? const Color(0xFFBE123C)
+                                                  : const Color(0xFF0369A1),
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 10),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                app.candidateName,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(
+                                                  fontSize: 13,
+                                                  fontWeight: FontWeight.w800,
+                                                  color: Color(0xFF0F172A),
+                                                ),
+                                              ),
+                                              Text(
+                                                '${app.score != null ? "${app.score!.round()}% Match · " : ""}${app.jobTitle}',
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(
+                                                  fontSize: 11,
+                                                  color: Color(0xFF64748B),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        if (isTop)
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 8,
+                                              vertical: 3,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: const Color(0xFFECFDF5),
+                                              borderRadius:
+                                                  BorderRadius.circular(20),
+                                            ),
+                                            child: const Text(
+                                              'Top Grade',
+                                              style: TextStyle(
+                                                fontSize: 10,
+                                                fontWeight: FontWeight.w700,
+                                                color: Color(0xFF047857),
+                                              ),
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                    if (job != null &&
+                                        job.skills.isNotEmpty) ...[
+                                      const SizedBox(height: 8),
+                                      Padding(
+                                        padding:
+                                            const EdgeInsets.only(left: 46),
+                                        child: Wrap(
+                                          spacing: 6,
+                                          runSpacing: 4,
+                                          children: job.skills
+                                              .take(3)
+                                              .map(
+                                                (skill) => Container(
+                                                  padding: const EdgeInsets
+                                                      .symmetric(
+                                                    horizontal: 8,
+                                                    vertical: 3,
+                                                  ),
+                                                  decoration: BoxDecoration(
+                                                    color:
+                                                        const Color(0xFFF1F5F9),
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                            6),
+                                                  ),
+                                                  child: Text(
+                                                    skill,
+                                                    style: const TextStyle(
+                                                      fontSize: 10,
+                                                      fontWeight:
+                                                          FontWeight.w600,
+                                                      color: Color(0xFF475569),
+                                                    ),
+                                                  ),
+                                                ),
+                                              )
+                                              .toList(),
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            ),
+                          );
+                        }),
+                        const SizedBox(height: 4),
+                        Center(
+                          child: TextButton(
+                            onPressed: allJobs.isEmpty
+                                ? null
+                                : () => Navigator.pushNamed(
+                                      context,
+                                      AppRoutes.shortlist,
+                                      arguments: allJobs.first.id,
+                                    ),
+                            child: const Text(
+                              'View All Candidates →',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.indigo,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  const Spacer(),
-                  Text(
-                    formatRelativeDate(job.createdAt),
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      job.title,
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                  ),
-                  const Icon(
-                    Icons.chevron_right_rounded,
-                    color: AppColors.grey,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 4),
-              Text(
-                job.description,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-              if (job.skills.isNotEmpty) ...[
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: job.skills
-                      .map((skill) => SkillChip(label: skill))
-                      .toList(),
-                ),
-              ],
-              const SizedBox(height: AppSpacing.m),
-              const Divider(),
-              const SizedBox(height: 10),
-              Text(
-                '$applicantCount Applicants',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }
