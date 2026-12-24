@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../features/auth/login_screen.dart';
 import '../features/candidate/candidate_home_screen.dart';
-import '../features/candidate/my_project_screen.dart';
+import '../features/candidate/my_projects_screen.dart';
 import '../features/candidate/my_results_screen.dart';
 import '../features/candidate/role_detail_screen.dart';
 import '../features/company/candidate_detail_screen.dart';
@@ -34,7 +34,7 @@ class AppRoutes {
     candidateDetail: (context) => const CandidateDetailScreen(),
     candidateHome: (context) => const CandidateHomeScreen(),
     roleDetail: (context) => const RoleDetailScreen(),
-    myProject: (context) => const MyProjectScreen(),
+    myProject: (context) => const MyProjectsScreen(),
     myResults: (context) => const MyResultsScreen(),
   };
 }

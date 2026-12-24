@@ -18,6 +18,8 @@ class _CandidateHomeScreenState extends State<CandidateHomeScreen> {
       TextEditingController();
 
   String _searchQuery = '';
+  Set<String> _selectedLevels = {};
+  Set<String> _selectedSkills = {};
 
   static const List<Job> _demoJobs = [
     Job(
@@ -62,23 +64,29 @@ class _CandidateHomeScreenState extends State<CandidateHomeScreen> {
     ),
   ];
 
-  static const Set<String> _appliedJobIds = {'job003'};
+  final Set<String> _appliedJobIds = {'job003'};
 
   List<Job> get _filteredJobs {
-    final query = _searchQuery.trim().toLowerCase();
+  final query = _searchQuery.trim().toLowerCase();
 
-    return _demoJobs.where((job) {
-      if (job.status != JobStatus.open) return false;
+  return _demoJobs.where((job) {
+    if (job.status != JobStatus.open) return false;
 
-      if (query.isEmpty) return true;
+    final matchesSearch = query.isEmpty ||
+        job.title.toLowerCase().contains(query) ||
+        job.companyName.toLowerCase().contains(query) ||
+        job.skills.any((skill) =>
+            skill.toLowerCase().contains(query));
 
-      return job.title.toLowerCase().contains(query) ||
-          job.companyName.toLowerCase().contains(query) ||
-          job.skills.any(
-            (skill) => skill.toLowerCase().contains(query),
-          );
-    }).toList();
-  }
+    final matchesLevel = _selectedLevels.isEmpty ||
+        _selectedLevels.contains(job.level);
+
+    final matchesSkills = _selectedSkills.isEmpty ||
+        job.skills.any(_selectedSkills.contains);
+
+    return matchesSearch && matchesLevel && matchesSkills;
+  }).toList();
+}
 
   @override
   void dispose() {
@@ -117,7 +125,7 @@ class _CandidateHomeScreenState extends State<CandidateHomeScreen> {
           NavigationDestination(
             icon: Icon(Icons.laptop_outlined),
             selectedIcon: Icon(Icons.laptop),
-            label: 'My Project',
+            label: 'My Projects',
           ),
           NavigationDestination(
             icon: Icon(Icons.bar_chart_outlined),
@@ -130,74 +138,230 @@ class _CandidateHomeScreenState extends State<CandidateHomeScreen> {
   }
 
   Widget _buildHeader(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.all(AppSpacing.screen),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                'Welcome back, Joel 👋',
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: AppColors.grey,
-                    ),
-              ),
-              CircleAvatar(
-                backgroundColor: AppColors.indigo.withValues(alpha: 0.12),
-                child: const Text(
-                  'JM',
-                  style: TextStyle(
-                    color: AppColors.indigo,
-                    fontWeight: FontWeight.bold,
+  return Padding(
+    padding: const EdgeInsets.all(AppSpacing.screen),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              'Welcome back 👋',
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: AppColors.grey,
                   ),
+            ),
+            CircleAvatar(
+              backgroundColor: AppColors.indigo.withValues(alpha: 0.12),
+              child: const Text(
+                'JM',
+                style: TextStyle(
+                  color: AppColors.indigo,
+                  fontWeight: FontWeight.bold,
                 ),
               ),
-            ],
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.s),
+        Text(
+          'Explore Open Roles',
+          style: Theme.of(context).textTheme.headlineMedium,
+        ),
+        const SizedBox(height: AppSpacing.l),
+        TextField(
+          controller: _searchController,
+          onChanged: (value) {
+            setState(() {
+              _searchQuery = value;
+            });
+          },
+          decoration: InputDecoration(
+            hintText: 'Search roles, React, Python...',
+            prefixIcon: const Icon(
+              Icons.search,
+              color: AppColors.grey,
+            ),
+            suffixIcon: _searchQuery.isNotEmpty
+                ? IconButton(
+                    icon: const Icon(Icons.close),
+                    onPressed: () {
+                      _searchController.clear();
+                      setState(() {
+                        _searchQuery = '';
+                      });
+                    },
+                  )
+                : null,
           ),
-          const SizedBox(height: AppSpacing.s),
-          Text(
-            'Explore Open Roles',
-            style: Theme.of(context).textTheme.headlineMedium,
-          ),
-          const SizedBox(height: AppSpacing.l),
-          TextField(
-            controller: _searchController,
-            onChanged: (value) {
-              setState(() {
-                _searchQuery = value;
-              });
-            },
-            decoration: InputDecoration(
-              hintText: 'Search roles, React, Python...',
-              prefixIcon: const Icon(
-                Icons.search,
-                color: AppColors.grey,
-              ),
-              suffixIcon: _searchQuery.isNotEmpty
-                  ? IconButton(
-                      icon: const Icon(Icons.close),
-                      onPressed: () {
-                        _searchController.clear();
-                        setState(() {
-                          _searchQuery = '';
-                        });
-                      },
-                    )
-                  : null,
+        ),
+
+        // Filter button
+        const SizedBox(height: AppSpacing.m),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton.icon(
+            onPressed: _showFilters,
+            icon: const Icon(Icons.filter_list),
+            label: Text(
+              _selectedLevels.isEmpty && _selectedSkills.isEmpty
+                  ? 'Filters'
+                  : 'Filters (${_selectedLevels.length + _selectedSkills.length})',
             ),
           ),
-          const SizedBox(height: AppSpacing.l),
-          Text(
-            '${_filteredJobs.length} open roles available',
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-        ],
-      ),
-    );
-  }
+        ),
 
+        const SizedBox(height: AppSpacing.l),
+        Text(
+          '${_filteredJobs.length} open roles available',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      ],
+    ),
+  );
+}
+
+void _showFilters() {
+  final levels = _demoJobs.map((job) => job.level).toSet().toList()
+    ..sort();
+
+  final skills = _demoJobs
+      .expand((job) => job.skills)
+      .toSet()
+      .toList()
+    ..sort();
+
+  var tempLevels = Set<String>.from(_selectedLevels);
+  var tempSkills = Set<String>.from(_selectedSkills);
+
+  showModalBottomSheet(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: AppColors.white,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(
+        top: Radius.circular(20),
+      ),
+    ),
+    builder: (sheetContext) {
+      return StatefulBuilder(
+        builder: (context, setSheetState) {
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.screen),
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Filter roles',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                        IconButton(
+                          onPressed: () => Navigator.pop(sheetContext),
+                          icon: const Icon(Icons.close),
+                        ),
+                      ],
+                    ),
+
+                    const SizedBox(height: AppSpacing.l),
+
+                    const Text(
+                      'Experience level',
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
+
+                    const SizedBox(height: AppSpacing.s),
+
+                    Wrap(
+                      spacing: 8,
+                      children: levels.map((level) {
+                        return FilterChip(
+                          label: Text(level),
+                          selected: tempLevels.contains(level),
+                          onSelected: (selected) {
+                            setSheetState(() {
+                              selected
+                                  ? tempLevels.add(level)
+                                  : tempLevels.remove(level);
+                            });
+                          },
+                        );
+                      }).toList(),
+                    ),
+
+                    const SizedBox(height: AppSpacing.l),
+
+                    const Text(
+                      'Required skills',
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
+
+                    const SizedBox(height: AppSpacing.s),
+
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: skills.map((skill) {
+                        return FilterChip(
+                          label: Text(skill),
+                          selected: tempSkills.contains(skill),
+                          onSelected: (selected) {
+                            setSheetState(() {
+                              selected
+                                  ? tempSkills.add(skill)
+                                  : tempSkills.remove(skill);
+                            });
+                          },
+                        );
+                      }).toList(),
+                    ),
+
+                    const SizedBox(height: AppSpacing.l),
+
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: () {
+                              setSheetState(() {
+                                tempLevels.clear();
+                                tempSkills.clear();
+                              });
+                            },
+                            child: const Text('Clear all'),
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.m),
+                        Expanded(
+                          child: ElevatedButton(
+                            onPressed: () {
+                              setState(() {
+                                _selectedLevels = tempLevels;
+                                _selectedSkills = tempSkills;
+                              });
+                              Navigator.pop(sheetContext);
+                            },
+                            child: const Text('Apply filters'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      );
+    },
+  );
+}
   Widget _buildJobList() {
     final jobs = _filteredJobs;
 
@@ -246,12 +410,28 @@ class _CandidateHomeScreenState extends State<CandidateHomeScreen> {
         return _JobCard(
           job: job,
           isApplied: _appliedJobIds.contains(job.id),
-          onTap: () {
-           Navigator.pushNamed(
-            context,
-            AppRoutes.roleDetail,
-            arguments: job,
-          );
+          onTap: () async {
+            debugPrint('JOB CARD TAPPED: ${job.id}');
+
+            final result = await Navigator.pushNamed(
+              context,
+              AppRoutes.roleDetail,
+              arguments: {
+                'job': job,
+                'isApplied': _appliedJobIds.contains(job.id),
+              },
+            );
+            if (result == true && context.mounted) {
+              setState(() {
+                _appliedJobIds.add(job.id);
+              });
+
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('Application submitted successfully!'),
+                ),
+              );
+            }
           },
         );
       },
