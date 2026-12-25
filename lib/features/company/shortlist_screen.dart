@@ -22,7 +22,6 @@ class _ShortlistScreenState extends State<ShortlistScreen> {
   final JobStore _jobStore = JobStore.instance;
 
   String _selectedFilter = 'all';
-  bool _sortHighToLow = true;
 
   @override
   void initState() {
@@ -53,8 +52,10 @@ class _ShortlistScreenState extends State<ShortlistScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final job = _jobStore.getJobById(_resolvedJobId);
-    if (job == null) {
+    final resolvedId = _resolvedJobId;
+    final showAll = resolvedId == 'all';
+    final job = showAll ? null : _jobStore.getJobById(resolvedId);
+    if (!showAll && job == null) {
       return Scaffold(
         body: ScreenEmptyState(
           icon: Icons.people_outline,
@@ -66,7 +67,9 @@ class _ShortlistScreenState extends State<ShortlistScreen> {
       );
     }
 
-    final allApps = _store.applicationsForJob(job.id);
+    final allApps = showAll
+        ? List<Application>.from(_store.applications)
+        : _store.applicationsForJob(job!.id);
     final gradedCount =
         allApps.where((a) => a.status == ApplicationStatus.graded).length;
     final reviewCount =
@@ -85,9 +88,7 @@ class _ShortlistScreenState extends State<ShortlistScreen> {
     filtered.sort((a, b) {
       final aScore = a.score ?? -1;
       final bScore = b.score ?? -1;
-      return _sortHighToLow
-          ? bScore.compareTo(aScore)
-          : aScore.compareTo(bScore);
+      return bScore.compareTo(aScore);
     });
 
     return Scaffold(
@@ -129,7 +130,7 @@ class _ShortlistScreenState extends State<ShortlistScreen> {
                           ),
                         ),
                         Text(
-                          job.title,
+                          showAll ? 'All Roles' : job!.title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
@@ -140,21 +141,7 @@ class _ShortlistScreenState extends State<ShortlistScreen> {
                       ],
                     ),
                   ),
-                  GestureDetector(
-                    onTap: () => setState(() => _sortHighToLow = !_sortHighToLow),
-                    child: Container(
-                      width: 38,
-                      height: 38,
-                      decoration: const BoxDecoration(
-                        color: Colors.white,
-                        shape: BoxShape.circle,
-                        boxShadow: [
-                          BoxShadow(color: Color(0x0D0F172A), blurRadius: 8),
-                        ],
-                      ),
-                      child: const Icon(Icons.swap_vert_rounded, size: 18),
-                    ),
-                  ),
+                  const SizedBox(width: 38),
                 ],
               ),
             ),
@@ -195,174 +182,248 @@ class _ShortlistScreenState extends State<ShortlistScreen> {
                       title: 'No candidates here',
                       subtitle: 'Try switching the filter pill above.',
                     )
-                  : ListView.separated(
-                      padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
-                      itemCount: filtered.length,
-                      separatorBuilder: (_, __) => const SizedBox(height: 12),
-                      itemBuilder: (context, index) {
-                        final app = filtered[index];
-                        final isTop = index == 0 &&
-                            app.status == ApplicationStatus.graded &&
-                            (app.score ?? 0) >= 90;
-                        final isGraded =
-                            app.status == ApplicationStatus.graded &&
-                                app.score != null;
-                        final isReview =
-                            app.status == ApplicationStatus.submitted;
-
-                        return InkWell(
-                          onTap: () => Navigator.pushNamed(
-                            context,
-                            AppRoutes.candidateDetail,
-                            arguments: app.id,
-                          ),
-                          borderRadius: BorderRadius.circular(22),
-                          child: Container(
-                            padding: const EdgeInsets.all(14),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(22),
-                              border: isTop
-                                  ? Border.all(
-                                      color: const Color(0xFF34D399),
-                                      width: 1.5,
-                                    )
-                                  : null,
-                              boxShadow: const [
-                                BoxShadow(
-                                  color: Color(0x0F0F172A),
-                                  blurRadius: 16,
-                                  offset: Offset(0, 6),
-                                ),
-                              ],
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    CircleAvatar(
-                                      radius: 18,
-                                      backgroundColor: isTop
-                                          ? const Color(0xFFFEF3C7)
-                                          : const Color(0xFFF1F5F9),
-                                      child: Text(
-                                        '#${index + 1}',
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w800,
-                                          color: isTop
-                                              ? const Color(0xFF92400E)
-                                              : const Color(0xFF475569),
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            app.candidateName,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(
-                                              fontSize: 14,
-                                              fontWeight: FontWeight.w800,
-                                              color: Color(0xFF0F172A),
-                                            ),
-                                          ),
-                                          const SizedBox(height: 3),
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 8,
-                                              vertical: 2,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              color: isGraded
-                                                  ? const Color(0xFFECFDF5)
-                                                  : isReview
-                                                      ? const Color(0xFFFEF3C7)
-                                                      : const Color(0xFFF1F5F9),
-                                              borderRadius:
-                                                  BorderRadius.circular(20),
-                                            ),
-                                            child: Text(
-                                              isGraded
-                                                  ? '✓ Graded · ${formatRelativeDate(app.submittedAt)}'
-                                                  : isReview
-                                                      ? '⏳ Evaluating'
-                                                      : 'Applied',
-                                              style: TextStyle(
-                                                fontSize: 10,
-                                                fontWeight: FontWeight.w700,
-                                                color: isGraded
-                                                    ? const Color(0xFF047857)
-                                                    : isReview
-                                                        ? const Color(
-                                                            0xFFB45309,
-                                                          )
-                                                        : const Color(
-                                                            0xFF64748B,
-                                                          ),
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 12,
-                                        vertical: 6,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: isTop
-                                            ? const Color(0xFF10B981)
-                                            : isGraded
-                                                ? const Color(0xFFECFDF5)
-                                                : const Color(0xFFF1F5F9),
-                                        borderRadius: BorderRadius.circular(14),
-                                      ),
-                                      child: Text(
-                                        isGraded
-                                            ? '${app.score!.round()}'
-                                            : '--',
-                                        style: AppTheme.mono.copyWith(
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.w800,
-                                          color: isTop
-                                              ? Colors.white
-                                              : isGraded
-                                                  ? const Color(0xFF047857)
-                                                  : const Color(0xFF94A3B8),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                if (app.feedback != null &&
-                                    app.feedback!.isNotEmpty) ...[
-                                  const SizedBox(height: 10),
-                                  Text(
-                                    app.feedback!,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontSize: 11.5,
-                                      color: Color(0xFF475569),
-                                      height: 1.35,
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                        );
-                      },
-                    ),
+                  : showAll
+                      ? _buildGroupedByRoleList(filtered)
+                      : ListView.separated(
+                          padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
+                          itemCount: filtered.length,
+                          separatorBuilder: (_, __) =>
+                              const SizedBox(height: 12),
+                          itemBuilder: (context, index) =>
+                              _buildCandidateCard(filtered[index], index),
+                        ),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildGroupedByRoleList(List<Application> apps) {
+    final Map<String, List<Application>> grouped = {};
+    for (final app in apps) {
+      final roleTitle = app.jobTitle.trim().isEmpty
+          ? 'Other Role'
+          : app.jobTitle.trim();
+      grouped.putIfAbsent(roleTitle, () => []).add(app);
+    }
+
+    final roleEntries = grouped.entries.toList();
+
+    return ListView.builder(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
+      itemCount: roleEntries.length,
+      itemBuilder: (context, roleIndex) {
+        final entry = roleEntries[roleIndex];
+        final roleApps = entry.value;
+
+        return Padding(
+          padding: EdgeInsets.only(
+            bottom: roleIndex == roleEntries.length - 1 ? 0 : 20,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Role Section Header
+              Padding(
+                padding: const EdgeInsets.only(left: 4, bottom: 10),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        entry.key,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF0F172A),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFEEF2FF),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        '${roleApps.length}',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.indigo,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              // Candidates under this role
+              ...List.generate(roleApps.length, (i) {
+                return Padding(
+                  padding: EdgeInsets.only(
+                    bottom: i == roleApps.length - 1 ? 0 : 12,
+                  ),
+                  child: _buildCandidateCard(roleApps[i], i),
+                );
+              }),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildCandidateCard(Application app, int index) {
+    final isTop = index == 0 &&
+        app.status == ApplicationStatus.graded &&
+        (app.score ?? 0) >= 90;
+    final isGraded =
+        app.status == ApplicationStatus.graded && app.score != null;
+    final isReview = app.status == ApplicationStatus.submitted;
+
+    return InkWell(
+      onTap: () => Navigator.pushNamed(
+        context,
+        AppRoutes.candidateDetail,
+        arguments: app.id,
+      ),
+      borderRadius: BorderRadius.circular(22),
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(22),
+          border: isTop
+              ? Border.all(
+                  color: const Color(0xFF34D399),
+                  width: 1.5,
+                )
+              : null,
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x0F0F172A),
+              blurRadius: 16,
+              offset: Offset(0, 6),
+            ),
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                CircleAvatar(
+                  radius: 18,
+                  backgroundColor: isTop
+                      ? const Color(0xFFFEF3C7)
+                      : const Color(0xFFF1F5F9),
+                  child: Text(
+                    '#${index + 1}',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                      color: isTop
+                          ? const Color(0xFF92400E)
+                          : const Color(0xFF475569),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        app.candidateName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF0F172A),
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isGraded
+                              ? const Color(0xFFECFDF5)
+                              : isReview
+                                  ? const Color(0xFFFEF3C7)
+                                  : const Color(0xFFF1F5F9),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Text(
+                          isGraded
+                              ? '✓ Graded · ${formatRelativeDate(app.submittedAt)}'
+                              : isReview
+                                  ? '⏳ Evaluating'
+                                  : 'Applied',
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                            color: isGraded
+                                ? const Color(0xFF047857)
+                                : isReview
+                                    ? const Color(0xFFB45309)
+                                    : const Color(0xFF64748B),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: isTop
+                        ? const Color(0xFF10B981)
+                        : isGraded
+                            ? const Color(0xFFECFDF5)
+                            : const Color(0xFFF1F5F9),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Text(
+                    isGraded ? '${app.score!.round()}' : '--',
+                    style: AppTheme.mono.copyWith(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                      color: isTop
+                          ? Colors.white
+                          : isGraded
+                              ? const Color(0xFF047857)
+                              : const Color(0xFF94A3B8),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            if (app.feedback != null && app.feedback!.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Text(
+                app.feedback!,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  color: Color(0xFF475569),
+                  height: 1.35,
+                ),
+              ),
+            ],
           ],
         ),
       ),

@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/job_store.dart';
 import '../../core/models/application.dart';
 import '../../core/models/job.dart';
@@ -16,10 +16,10 @@ class CompanyHomeScreen extends StatefulWidget {
 }
 
 class _CompanyHomeScreenState extends State<CompanyHomeScreen> {
+  static const String _recentSearchesKey = 'company_recent_searches';
   final CompanyMockStore _store = CompanyMockStore.instance;
   final JobStore _jobStore = JobStore.instance;
-  final TextEditingController _searchController = TextEditingController();
-  String _searchQuery = '';
+  final List<String> _recentSearches = [];
   bool _isLoading = false;
   String? _errorMessage;
 
@@ -29,19 +29,71 @@ class _CompanyHomeScreenState extends State<CompanyHomeScreen> {
     _store.addListener(_onStoreChanged);
     _jobStore.ensureStarted();
     _jobStore.addListener(_onStoreChanged);
-    _searchController.addListener(() {
-      if (mounted) {
-        setState(() => _searchQuery = _searchController.text.trim().toLowerCase());
-      }
+    _loadRecentSearches();
+  }
+
+  Future<void> _loadRecentSearches() async {
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getStringList(_recentSearchesKey) ?? [];
+    if (!mounted) return;
+    setState(() {
+      _recentSearches
+        ..clear()
+        ..addAll(saved);
     });
+  }
+
+  Future<void> _persistRecentSearches() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(_recentSearchesKey, _recentSearches);
   }
 
   @override
   void dispose() {
     _store.removeListener(_onStoreChanged);
     _jobStore.removeListener(_onStoreChanged);
-    _searchController.dispose();
     super.dispose();
+  }
+
+  void _saveRecentSearch(String raw) {
+    final query = raw.trim();
+    if (query.isEmpty) return;
+    setState(() {
+      _recentSearches.removeWhere((s) => s.toLowerCase() == query.toLowerCase());
+      _recentSearches.insert(0, query);
+      if (_recentSearches.length > 8) {
+        _recentSearches.removeLast();
+      }
+    });
+    _persistRecentSearches();
+  }
+
+  void _removeRecentSearch(String term) {
+    setState(() => _recentSearches.remove(term));
+    _persistRecentSearches();
+  }
+
+  void _clearRecentSearches() {
+    setState(() => _recentSearches.clear());
+    _persistRecentSearches();
+  }
+
+  void _openSearchPage() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => _CompanySearchPage(
+          jobs: _jobStore.jobs,
+          applications: _store.applications,
+          recentSearches: List<String>.from(_recentSearches),
+          onSaveSearch: _saveRecentSearch,
+          onRemoveSearch: _removeRecentSearch,
+          onClearSearches: _clearRecentSearches,
+          onOpenJob: _openJobDetails,
+          onOpenCandidate: _openCandidateDetail,
+        ),
+      ),
+    );
   }
 
   void _onStoreChanged() {
@@ -78,20 +130,6 @@ class _CompanyHomeScreenState extends State<CompanyHomeScreen> {
   Widget build(BuildContext context) {
     final allJobs = _jobStore.jobs;
     final allApplications = _store.applications;
-
-    final filteredJobs = _searchQuery.isEmpty
-        ? allJobs
-        : allJobs.where((j) {
-            return j.title.toLowerCase().contains(_searchQuery) ||
-                j.skills.any((s) => s.toLowerCase().contains(_searchQuery));
-          }).toList();
-
-    final filteredApps = _searchQuery.isEmpty
-        ? allApplications
-        : allApplications.where((a) {
-            return a.candidateName.toLowerCase().contains(_searchQuery) ||
-                a.jobTitle.toLowerCase().contains(_searchQuery);
-          }).toList();
 
     final openRolesCount =
         allJobs.where((j) => j.status == JobStatus.open).length;
@@ -223,41 +261,45 @@ class _CompanyHomeScreenState extends State<CompanyHomeScreen> {
                         ),
                         const SizedBox(height: 16),
 
-                        // Search Bar Above Stats
-                        Container(
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(28),
-                            border: Border.all(color: const Color(0xFFE2E8F0)),
-                            boxShadow: const [
-                              BoxShadow(
-                                color: Color(0x0A0F172A),
-                                blurRadius: 10,
-                                offset: Offset(0, 2),
+                        // Tappable Search Bar (opens dedicated Search Page)
+                        GestureDetector(
+                          onTap: _openSearchPage,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 13,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(28),
+                              border: Border.all(
+                                color: const Color(0xFFE2E8F0),
                               ),
-                            ],
-                          ),
-                          child: TextField(
-                            controller: _searchController,
-                            style: const TextStyle(fontSize: 13),
-                            decoration: const InputDecoration(
-                              hintText: 'Search roles, skills, or candidates...',
-                              hintStyle: TextStyle(
-                                fontSize: 12,
-                                color: Color(0xFF94A3B8),
-                              ),
-                              prefixIcon: Icon(
-                                Icons.search_rounded,
-                                size: 19,
-                                color: Color(0xFF94A3B8),
-                              ),
-                              border: InputBorder.none,
-                              enabledBorder: InputBorder.none,
-                              focusedBorder: InputBorder.none,
-                              contentPadding: EdgeInsets.symmetric(
-                                horizontal: 16,
-                                vertical: 12,
-                              ),
+                              boxShadow: const [
+                                BoxShadow(
+                                  color: Color(0x0A0F172A),
+                                  blurRadius: 10,
+                                  offset: Offset(0, 3),
+                                ),
+                              ],
+                            ),
+                            child: const Row(
+                              children: [
+                                Icon(
+                                  Icons.search_rounded,
+                                  size: 20,
+                                  color: Color(0xFF94A3B8),
+                                ),
+                                SizedBox(width: 10),
+                                Text(
+                                  'Search roles, skills, or candidates...',
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    color: Color(0xFF94A3B8),
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ),
@@ -363,11 +405,11 @@ class _CompanyHomeScreenState extends State<CompanyHomeScreen> {
                           ),
                         ),
                         const SizedBox(height: 10),
-                        if (filteredJobs.isEmpty)
+                        if (allJobs.isEmpty)
                           const Padding(
                             padding: EdgeInsets.symmetric(vertical: 12),
                             child: Text(
-                              'No roles match your search.',
+                              'No roles posted yet.',
                               style: TextStyle(
                                 fontSize: 12,
                                 color: Color(0xFF64748B),
@@ -379,11 +421,11 @@ class _CompanyHomeScreenState extends State<CompanyHomeScreen> {
                             height: 92,
                             child: ListView.separated(
                               scrollDirection: Axis.horizontal,
-                              itemCount: filteredJobs.length,
+                              itemCount: allJobs.length,
                               separatorBuilder: (_, __) =>
                                   const SizedBox(width: 10),
                               itemBuilder: (context, index) {
-                                final job = filteredJobs[index];
+                                final job = allJobs[index];
                                 final isFirst = index == 0;
                                 return InkWell(
                                   onTap: () => _openJobDetails(job),
@@ -460,7 +502,7 @@ class _CompanyHomeScreenState extends State<CompanyHomeScreen> {
                           ),
                         ),
                         const SizedBox(height: 10),
-                        ...filteredApps.take(4).map((app) {
+                        ...allApplications.take(4).map((app) {
                           final job = _jobStore.getJobById(app.jobId);
                           final isTop = (app.score ?? 0) >= 90;
                           final initials = app.candidateName
@@ -610,13 +652,11 @@ class _CompanyHomeScreenState extends State<CompanyHomeScreen> {
                         const SizedBox(height: 4),
                         Center(
                           child: TextButton(
-                            onPressed: allJobs.isEmpty
-                                ? null
-                                : () => Navigator.pushNamed(
-                                      context,
-                                      AppRoutes.shortlist,
-                                      arguments: allJobs.first.id,
-                                    ),
+                            onPressed: () => Navigator.pushNamed(
+                              context,
+                              AppRoutes.shortlist,
+                              arguments: 'all',
+                            ),
                             child: const Text(
                               'View All Candidates →',
                               style: TextStyle(
@@ -631,6 +671,453 @@ class _CompanyHomeScreenState extends State<CompanyHomeScreen> {
                     ),
                   ),
       ),
+    );
+  }
+}
+
+class _CompanySearchPage extends StatefulWidget {
+  final List<Job> jobs;
+  final List<Application> applications;
+  final List<String> recentSearches;
+  final ValueChanged<String> onSaveSearch;
+  final ValueChanged<String> onRemoveSearch;
+  final VoidCallback onClearSearches;
+  final ValueChanged<Job> onOpenJob;
+  final ValueChanged<Application> onOpenCandidate;
+
+  const _CompanySearchPage({
+    required this.jobs,
+    required this.applications,
+    required this.recentSearches,
+    required this.onSaveSearch,
+    required this.onRemoveSearch,
+    required this.onClearSearches,
+    required this.onOpenJob,
+    required this.onOpenCandidate,
+  });
+
+  @override
+  State<_CompanySearchPage> createState() => _CompanySearchPageState();
+}
+
+class _CompanySearchPageState extends State<_CompanySearchPage> {
+  final TextEditingController _controller = TextEditingController();
+  final FocusNode _focusNode = FocusNode();
+  late List<String> _recent;
+  String _query = '';
+  String _selectedFilter = 'all';
+
+  static const List<({String id, String label, IconData icon})> _filters = [
+    (id: 'all', label: 'All', icon: Icons.search_rounded),
+    (id: 'roles', label: 'Roles', icon: Icons.work_outline_rounded),
+    (id: 'applicants', label: 'Applicants', icon: Icons.people_outline_rounded),
+    (id: 'skills', label: 'Skills', icon: Icons.code_rounded),
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _recent = List<String>.from(widget.recentSearches);
+    _controller.addListener(() {
+      if (mounted) {
+        setState(() => _query = _controller.text.trim().toLowerCase());
+      }
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _focusNode.requestFocus();
+    });
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  void _commitSearch(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return;
+    widget.onSaveSearch(trimmed);
+    setState(() {
+      _recent.removeWhere((s) => s.toLowerCase() == trimmed.toLowerCase());
+      _recent.insert(0, trimmed);
+      if (_recent.length > 8) _recent.removeLast();
+    });
+  }
+
+  void _applyTerm(String term) {
+    _controller.text = term;
+    _controller.selection = TextSelection.fromPosition(
+      TextPosition(offset: term.length),
+    );
+    _commitSearch(term);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final matchingJobs = widget.jobs.where((j) {
+      if (_selectedFilter == 'applicants') return false;
+      if (_selectedFilter == 'skills') {
+        return j.skills.any((s) => s.toLowerCase().contains(_query));
+      }
+      return j.title.toLowerCase().contains(_query) ||
+          j.level.toLowerCase().contains(_query) ||
+          j.skills.any((s) => s.toLowerCase().contains(_query));
+    }).toList();
+
+    final matchingApps = widget.applications.where((a) {
+      if (_selectedFilter == 'roles' || _selectedFilter == 'skills') {
+        return false;
+      }
+      return a.candidateName.toLowerCase().contains(_query) ||
+          a.jobTitle.toLowerCase().contains(_query);
+    }).toList();
+
+    return Scaffold(
+      backgroundColor: const Color(0xFFF7F8FC),
+      body: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Top Search Bar Row (WhatsApp / LinkedIn style)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(28),
+                  border: Border.all(
+                    color: AppColors.indigo.withValues(alpha: 0.45),
+                    width: 1.2,
+                  ),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x0F0F172A),
+                      blurRadius: 12,
+                      offset: Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: Row(
+                  children: [
+                    IconButton(
+                      icon: const Icon(
+                        Icons.arrow_back_rounded,
+                        color: Color(0xFF0F172A),
+                      ),
+                      onPressed: () => Navigator.pop(context),
+                    ),
+                    Expanded(
+                      child: TextField(
+                        controller: _controller,
+                        focusNode: _focusNode,
+                        textInputAction: TextInputAction.search,
+                        onSubmitted: _commitSearch,
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF0F172A),
+                        ),
+                        decoration: const InputDecoration(
+                          hintText: 'Search roles, skills, or applicants...',
+                          hintStyle: TextStyle(
+                            fontSize: 13,
+                            color: Color(0xFF94A3B8),
+                          ),
+                          border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                          isDense: true,
+                          contentPadding: EdgeInsets.symmetric(vertical: 12),
+                        ),
+                      ),
+                    ),
+                    if (_query.isNotEmpty)
+                      IconButton(
+                        icon: const Icon(
+                          Icons.close_rounded,
+                          size: 18,
+                          color: Color(0xFF64748B),
+                        ),
+                        onPressed: () => _controller.clear(),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+
+            // Filter Pills
+            SizedBox(
+              height: 44,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                itemCount: _filters.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 8),
+                itemBuilder: (context, index) {
+                  final f = _filters[index];
+                  final selected = _selectedFilter == f.id;
+                  return GestureDetector(
+                    onTap: () => setState(() => _selectedFilter = f.id),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      decoration: BoxDecoration(
+                        color: selected ? AppColors.indigo : Colors.white,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: selected
+                              ? AppColors.indigo
+                              : const Color(0xFFE2E8F0),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            f.icon,
+                            size: 15,
+                            color: selected
+                                ? Colors.white
+                                : const Color(0xFF475569),
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            f.label,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: selected
+                                  ? Colors.white
+                                  : const Color(0xFF334155),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+
+            // Body: Recent Searches (when empty) OR Live Results
+            Expanded(
+              child: _query.isEmpty
+                  ? _buildRecentSearchesSection()
+                  : _buildResultsList(matchingJobs, matchingApps),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRecentSearchesSection() {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const Text(
+              'Recent searches',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w800,
+                color: Color(0xFF334155),
+              ),
+            ),
+            if (_recent.isNotEmpty)
+              GestureDetector(
+                onTap: () {
+                  widget.onClearSearches();
+                  setState(() => _recent.clear());
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                  ),
+                  child: const Text(
+                    'Clear all',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.indigo,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        if (_recent.isEmpty)
+          const Padding(
+            padding: EdgeInsets.only(top: 24),
+            child: Center(
+              child: Text(
+                'No recent searches yet.',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: Color(0xFF94A3B8),
+                ),
+              ),
+            ),
+          )
+        else
+          ..._recent.map(
+            (term) => ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+              leading: const CircleAvatar(
+                radius: 18,
+                backgroundColor: Color(0xFFEEF2FF),
+                child: Icon(
+                  Icons.history_rounded,
+                  size: 18,
+                  color: AppColors.indigo,
+                ),
+              ),
+              title: Text(
+                term,
+                style: const TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFF0F172A),
+                ),
+              ),
+              trailing: IconButton(
+                icon: const Icon(
+                  Icons.close_rounded,
+                  size: 18,
+                  color: Color(0xFF94A3B8),
+                ),
+                onPressed: () {
+                  widget.onRemoveSearch(term);
+                  setState(() => _recent.remove(term));
+                },
+              ),
+              onTap: () => _applyTerm(term),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildResultsList(
+    List<Job> matchingJobs,
+    List<Application> matchingApps,
+  ) {
+    if (matchingJobs.isEmpty && matchingApps.isEmpty) {
+      return const Center(
+        child: Text(
+          'No matching roles or applicants found.',
+          style: TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
+        ),
+      );
+    }
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+      children: [
+        if (matchingJobs.isNotEmpty) ...[
+          const Text(
+            'Roles',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+              color: Color(0xFF64748B),
+            ),
+          ),
+          const SizedBox(height: 8),
+          ...matchingJobs.map(
+            (job) => Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: ListTile(
+                tileColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  side: const BorderSide(color: Color(0xFFE2E8F0)),
+                ),
+                leading: const CircleAvatar(
+                  backgroundColor: Color(0xFFEEF2FF),
+                  child: Icon(
+                    Icons.work_outline_rounded,
+                    size: 18,
+                    color: AppColors.indigo,
+                  ),
+                ),
+                title: Text(
+                  job.title,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                subtitle: Text(
+                  '${job.level}${job.skills.isNotEmpty ? " · ${job.skills.take(3).join(", ")}" : ""}',
+                  style: const TextStyle(fontSize: 11),
+                ),
+                onTap: () {
+                  _commitSearch(_controller.text);
+                  widget.onOpenJob(job);
+                },
+              ),
+            ),
+          ),
+        ],
+        if (matchingApps.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          const Text(
+            'Applicants',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+              color: Color(0xFF64748B),
+            ),
+          ),
+          const SizedBox(height: 8),
+          ...matchingApps.map(
+            (app) => Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: ListTile(
+                tileColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  side: const BorderSide(color: Color(0xFFE2E8F0)),
+                ),
+                leading: const CircleAvatar(
+                  backgroundColor: Color(0xFFECFDF5),
+                  child: Icon(
+                    Icons.person_outline_rounded,
+                    size: 18,
+                    color: Color(0xFF047857),
+                  ),
+                ),
+                title: Text(
+                  app.candidateName,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                subtitle: Text(
+                  app.jobTitle,
+                  style: const TextStyle(fontSize: 11),
+                ),
+                onTap: () {
+                  _commitSearch(_controller.text);
+                  widget.onOpenCandidate(app);
+                },
+              ),
+            ),
+          ),
+        ],
+      ],
     );
   }
 }
