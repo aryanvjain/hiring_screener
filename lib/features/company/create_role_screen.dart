@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../../core/job_store.dart';
 import '../../core/models/project.dart';
 import '../../core/routes.dart';
 import '../../core/theme.dart';
 import 'company_mock_store.dart';
-import 'company_widgets.dart';
 
 class CreateRoleScreen extends StatefulWidget {
   const CreateRoleScreen({super.key});
@@ -22,78 +22,45 @@ class _CreateRoleScreenState extends State<CreateRoleScreen> {
   static const List<String> _levels = ['Junior', 'Mid-Senior', 'Senior'];
   static const List<String> _commonTechSkills = [
     'React',
-    'React Native',
     'TypeScript',
     'JavaScript',
     'Next.js',
     'Node.js',
-    'Express.js',
     'Python',
-    'Django',
     'FastAPI',
-    'Flask',
     'Flutter',
     'Dart',
     'Firebase',
     'PostgreSQL',
-    'MongoDB',
-    'MySQL',
     'Redis',
-    'GraphQL',
-    'REST API',
     'Docker',
-    'Kubernetes',
-    'AWS',
-    'Google Cloud',
     'Tailwind CSS',
-    'HTML/CSS',
-    'Java',
-    'Spring Boot',
-    'Kotlin',
-    'Swift',
-    'Go',
-    'Rust',
-    'C++',
-    'Git',
-    'CI/CD',
   ];
 
   String _selectedLevel = 'Mid-Senior';
-  final List<String> _skills = ['React', 'TypeScript'];
+  final List<String> _skills = [];
   String _skillQuery = '';
-
   bool _projectCreated = false;
-  bool _projectExpanded = true;
   bool _isGeneratingProject = false;
   bool _isPublishing = false;
-  String? _publishError;
 
   @override
   void initState() {
     super.initState();
-    _titleController.addListener(_onInputsChanged);
-    _skillController.addListener(_onSkillQueryChanged);
+    _titleController.addListener(() {
+      if (mounted) setState(() {});
+    });
+    _skillController.addListener(() {
+      if (mounted) setState(() => _skillQuery = _skillController.text.trim());
+    });
   }
 
   @override
   void dispose() {
-    _titleController.removeListener(_onInputsChanged);
-    _skillController.removeListener(_onSkillQueryChanged);
     _titleController.dispose();
     _descriptionController.dispose();
     _skillController.dispose();
     super.dispose();
-  }
-
-  void _onInputsChanged() {
-    if (mounted) setState(() {});
-  }
-
-  void _onSkillQueryChanged() {
-    if (!mounted) return;
-    setState(() {
-      _skillQuery = _skillController.text.trim();
-    });
   }
 
   List<String> get _filteredSkillSuggestions {
@@ -110,21 +77,13 @@ class _CreateRoleScreenState extends State<CreateRoleScreen> {
   void _addSkill([String? raw]) {
     final value = (raw ?? _skillController.text).trim();
     if (value.isEmpty) return;
-    final exists =
-        _skills.any((s) => s.toLowerCase() == value.toLowerCase());
-    if (!exists) {
-      setState(() {
-        _skills.add(value);
-      });
+    if (!_skills.any((s) => s.toLowerCase() == value.toLowerCase())) {
+      setState(() => _skills.add(value));
     }
     _skillController.clear();
   }
 
-  void _removeSkill(String skill) {
-    setState(() {
-      _skills.remove(skill);
-    });
-  }
+  void _removeSkill(String skill) => setState(() => _skills.remove(skill));
 
   Project get _generatedProject => CompanyMockStore.generateProjectPreview(
         title: _titleController.text,
@@ -132,23 +91,13 @@ class _CreateRoleScreenState extends State<CreateRoleScreen> {
         skills: _skills,
       );
 
-  Future<void> _handleCreateProject() async {
-    if (_titleController.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Enter a role title first to create a project.'),
-        ),
-      );
-      return;
-    }
-
+  Future<void> _generateProject() async {
     setState(() => _isGeneratingProject = true);
-    await Future<void>.delayed(const Duration(milliseconds: 300));
+    await Future<void>.delayed(const Duration(milliseconds: 900));
     if (!mounted) return;
     setState(() {
       _isGeneratingProject = false;
       _projectCreated = true;
-      _projectExpanded = true;
     });
   }
 
@@ -156,49 +105,53 @@ class _CreateRoleScreenState extends State<CreateRoleScreen> {
     if (!_formKey.currentState!.validate()) return;
     if (_skills.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please add at least one required skill.'),
-        ),
+        const SnackBar(content: Text('Please add at least one skill.')),
       );
       return;
     }
 
-    setState(() {
-      _isPublishing = true;
-      _publishError = null;
-    });
-
-    await Future<void>.delayed(const Duration(milliseconds: 350));
-    if (!mounted) return;
-
+    setState(() => _isPublishing = true);
     try {
-      final createdJob = CompanyMockStore.instance.createRole(
+      final createdJob = await JobStore.instance.createRole(
         title: _titleController.text,
         description: _descriptionController.text,
         level: _selectedLevel,
         skills: List<String>.from(_skills),
-        generatedProject: _generatedProject,
+        project: _generatedProject,
       );
 
+      if (!mounted) return;
       setState(() => _isPublishing = false);
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Role published! Take-home project is now active.'),
-        ),
-      );
-
       Navigator.pushReplacementNamed(
         context,
         AppRoutes.companyJobDetails,
         arguments: createdJob.id,
       );
     } catch (e) {
-      setState(() {
-        _isPublishing = false;
-        _publishError = 'Could not publish role. Please try again.';
-      });
+      if (!mounted) return;
+      setState(() => _isPublishing = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Failed to publish role: $e')),
+      );
     }
+  }
+
+  Widget _softCard({required Widget child}) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(22),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x0F0F172A),
+            blurRadius: 18,
+            offset: Offset(0, 6),
+          ),
+        ],
+      ),
+      child: child,
+    );
   }
 
   @override
@@ -207,431 +160,513 @@ class _CreateRoleScreenState extends State<CreateRoleScreen> {
     final suggestions = _filteredSkillSuggestions;
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Create Role'),
-      ),
-      body: Form(
-        key: _formKey,
-        child: ListView(
-          padding: const EdgeInsets.all(AppSpacing.screen),
+      backgroundColor: const Color(0xFFF7F8FC),
+      body: SafeArea(
+        child: Column(
           children: [
-            if (_publishError != null) ...[
-              Container(
-                padding: const EdgeInsets.all(AppSpacing.m),
-                margin: const EdgeInsets.only(bottom: AppSpacing.m),
-                decoration: BoxDecoration(
-                  color: AppColors.red.withValues(alpha: 0.08),
-                  borderRadius: BorderRadius.circular(AppSpacing.radius),
-                  border: Border.all(
-                    color: AppColors.red.withValues(alpha: 0.35),
+            // Header
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+              child: Row(
+                children: [
+                  GestureDetector(
+                    onTap: () => Navigator.pop(context),
+                    child: Container(
+                      width: 38,
+                      height: 38,
+                      decoration: const BoxDecoration(
+                        color: Colors.white,
+                        shape: BoxShape.circle,
+                        boxShadow: [
+                          BoxShadow(color: Color(0x0D0F172A), blurRadius: 8),
+                        ],
+                      ),
+                      child: const Icon(Icons.arrow_back_rounded, size: 18),
+                    ),
                   ),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.error_outline,
-                        color: AppColors.red, size: 18),
-                    const SizedBox(width: AppSpacing.s),
-                    Expanded(
-                      child: Text(
-                        _publishError!,
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: AppColors.red,
-                            ),
+                  const Expanded(
+                    child: Text(
+                      'Create New Role',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF0F172A),
                       ),
                     ),
-                    TextButton(
-                      onPressed: _publishRole,
-                      child: const Text('Try again'),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
                     ),
-                  ],
-                ),
-              ),
-            ],
-            Text(
-              'Role Title',
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-            ),
-            const SizedBox(height: 6),
-            TextFormField(
-              controller: _titleController,
-              textInputAction: TextInputAction.next,
-              decoration: const InputDecoration(
-                hintText: 'e.g. Full-Stack Flutter Engineer',
-              ),
-              validator: (val) {
-                if (val == null || val.trim().isEmpty) {
-                  return 'Enter a role title';
-                }
-                return null;
-              },
-            ),
-            const SizedBox(height: AppSpacing.m),
-            Text(
-              'Role Description',
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-            ),
-            const SizedBox(height: 6),
-            TextFormField(
-              controller: _descriptionController,
-              maxLines: 3,
-              decoration: const InputDecoration(
-                hintText:
-                    'Describe responsibilities, engineering standards, and impact...',
-              ),
-              validator: (val) {
-                if (val == null || val.trim().isEmpty) {
-                  return 'Enter a role description';
-                }
-                return null;
-              },
-            ),
-            const SizedBox(height: AppSpacing.m),
-            Text(
-              'Level',
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-            ),
-            const SizedBox(height: 6),
-            Row(
-              children: _levels.map((level) {
-                final selected = _selectedLevel == level;
-                return Expanded(
-                  child: Padding(
-                    padding: EdgeInsets.only(
-                      right: level == _levels.last ? 0 : AppSpacing.s,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFEEF2FF),
+                      borderRadius: BorderRadius.circular(20),
                     ),
-                    child: InkWell(
-                      onTap: () => setState(() => _selectedLevel = level),
-                      borderRadius: BorderRadius.circular(10),
-                      child: Container(
-                        height: 40,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: selected
-                              ? AppColors.indigo.withValues(alpha: 0.1)
-                              : AppColors.white,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color:
-                                selected ? AppColors.indigo : AppColors.border,
-                            width: selected ? 1.5 : 1,
+                    child: const Text(
+                      '3-Day Build',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.indigo,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            // Form
+            Expanded(
+              child: Form(
+                key: _formKey,
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+                  children: [
+                    _softCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'ROLE TITLE',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF94A3B8),
+                            ),
                           ),
-                        ),
-                        child: Text(
-                          level,
-                          style:
-                              Theme.of(context).textTheme.bodySmall?.copyWith(
+                          const SizedBox(height: 4),
+                          TextFormField(
+                            controller: _titleController,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF0F172A),
+                            ),
+                            decoration: const InputDecoration(
+                              hintText: 'Full-Stack Flutter Engineer',
+                              border: InputBorder.none,
+                              enabledBorder: InputBorder.none,
+                              focusedBorder: InputBorder.none,
+                              isDense: true,
+                              contentPadding: EdgeInsets.zero,
+                            ),
+                            validator: (v) => v == null || v.trim().isEmpty
+                                ? 'Enter a role title'
+                                : null,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    _softCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'ROLE DESCRIPTION',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF94A3B8),
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          TextFormField(
+                            controller: _descriptionController,
+                            maxLines: 3,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: Color(0xFF475569),
+                            ),
+                            decoration: const InputDecoration(
+                              hintText:
+                                  'Build responsive mobile & web interfaces with clean state management and automated tests.',
+                              border: InputBorder.none,
+                              enabledBorder: InputBorder.none,
+                              focusedBorder: InputBorder.none,
+                              isDense: true,
+                              contentPadding: EdgeInsets.zero,
+                            ),
+                            validator: (v) => v == null || v.trim().isEmpty
+                                ? 'Enter a role description'
+                                : null,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+
+                    // Pill Level Switcher
+                    Row(
+                      children: _levels.map((level) {
+                        final selected = _selectedLevel == level;
+                        return Expanded(
+                          child: Padding(
+                            padding: EdgeInsets.only(
+                              right: level == _levels.last ? 0 : 8,
+                            ),
+                            child: GestureDetector(
+                              onTap: () =>
+                                  setState(() => _selectedLevel = level),
+                              child: Container(
+                                height: 42,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: selected
+                                      ? AppColors.indigo
+                                      : Colors.white,
+                                  borderRadius: BorderRadius.circular(24),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: selected
+                                          ? AppColors.indigo
+                                              .withValues(alpha: 0.3)
+                                          : const Color(0x0D0F172A),
+                                      blurRadius: 10,
+                                      offset: const Offset(0, 4),
+                                    ),
+                                  ],
+                                ),
+                                child: Text(
+                                  level,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
                                     color: selected
-                                        ? AppColors.indigo
-                                        : AppColors.slate,
-                                    fontWeight: selected
-                                        ? FontWeight.w700
-                                        : FontWeight.w500,
+                                        ? Colors.white
+                                        : const Color(0xFF475569),
                                   ),
-                        ),
-                      ),
-                    ),
-                  ),
-                );
-              }).toList(),
-            ),
-            const SizedBox(height: AppSpacing.m),
-            Text(
-              'Required Skills',
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-            ),
-            const SizedBox(height: 6),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _skillController,
-                    textInputAction: TextInputAction.done,
-                    onSubmitted: _addSkill,
-                    decoration: const InputDecoration(
-                      hintText: 'Search or type a skill (e.g. Fireb...)',
-                    ),
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.s),
-                SizedBox(
-                  height: AppSpacing.inputHeight,
-                  child: OutlinedButton(
-                    onPressed: _addSkill,
-                    child: const Text('Add'),
-                  ),
-                ),
-              ],
-            ),
-            if (suggestions.isNotEmpty) ...[
-              const SizedBox(height: 6),
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: AppColors.white,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: AppColors.border),
-                ),
-                child: Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: suggestions
-                      .map(
-                        (suggestion) => ActionChip(
-                          label: Text('+ $suggestion'),
-                          labelStyle:
-                              Theme.of(context).textTheme.bodySmall?.copyWith(
-                                    color: AppColors.indigo,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                          backgroundColor:
-                              AppColors.indigo.withValues(alpha: 0.07),
-                          side: BorderSide(
-                            color: AppColors.indigo.withValues(alpha: 0.25),
+                                ),
+                              ),
+                            ),
                           ),
-                          onPressed: () => _addSkill(suggestion),
-                        ),
-                      )
-                      .toList(),
-                ),
-              ),
-            ],
-            if (_skills.isNotEmpty) ...[
-              const SizedBox(height: AppSpacing.s),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: _skills
-                    .map(
-                      (s) => SkillChip(
-                        label: s,
-                        onDeleted: () => _removeSkill(s),
-                      ),
-                    )
-                    .toList(),
-              ),
-            ],
-            const SizedBox(height: AppSpacing.l),
-            if (!_projectCreated)
-              SizedBox(
-                width: double.infinity,
-                height: AppSpacing.buttonHeight,
-                child: OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.indigo,
-                    side: const BorderSide(color: AppColors.indigo, width: 1.5),
-                    backgroundColor: AppColors.indigo.withValues(alpha: 0.05),
-                  ),
-                  onPressed:
-                      _isGeneratingProject ? null : _handleCreateProject,
-                  icon: _isGeneratingProject
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.auto_awesome, size: 18),
-                  label: Text(
-                    _isGeneratingProject
-                        ? 'Creating Project...'
-                        : 'Create Take-Home Project',
-                  ),
-                ),
-              )
-            else
-              Container(
-                decoration: BoxDecoration(
-                  color: AppColors.indigo.withValues(alpha: 0.05),
-                  borderRadius: BorderRadius.circular(AppSpacing.radius),
-                  border: Border.all(
-                    color: AppColors.indigo.withValues(alpha: 0.45),
-                    width: 1.5,
-                  ),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    InkWell(
-                      onTap: () => setState(
-                          () => _projectExpanded = !_projectExpanded),
-                      borderRadius: BorderRadius.circular(AppSpacing.radius),
-                      child: Padding(
-                        padding: const EdgeInsets.all(14),
-                        child: Row(
-                          children: [
-                            const Icon(
-                              Icons.assignment_outlined,
-                              size: 18,
-                              color: AppColors.indigo,
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 12),
+
+                    // Skills Card
+                    _softCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              const Text(
+                                'Required Skills',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFF334155),
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: () => _addSkill(),
+                                style: TextButton.styleFrom(
+                                  padding: EdgeInsets.zero,
+                                  minimumSize: Size.zero,
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                ),
+                                child: const Text(
+                                  '+ Add',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.indigo,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          TextField(
+                            controller: _skillController,
+                            onSubmitted: _addSkill,
+                            style: const TextStyle(fontSize: 12),
+                            decoration: InputDecoration(
+                              hintText: 'Search or type a skill...',
+                              isDense: true,
+                              filled: true,
+                              fillColor: const Color(0xFFF8FAFC),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(14),
+                                borderSide: BorderSide.none,
+                              ),
                             ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                'Take-Home Project',
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .bodyMedium
-                                    ?.copyWith(
-                                      color: AppColors.indigo,
+                          ),
+                          if (suggestions.isNotEmpty) ...[
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 6,
+                              children: suggestions
+                                  .map(
+                                    (s) => ActionChip(
+                                      label: Text('+ $s'),
+                                      onPressed: () => _addSkill(s),
+                                    ),
+                                  )
+                                  .toList(),
+                            ),
+                          ],
+                          const SizedBox(height: 10),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: _skills
+                                .map(
+                                  (skill) => Chip(
+                                    label: Text(skill),
+                                    labelStyle: const TextStyle(
+                                      fontSize: 11,
                                       fontWeight: FontWeight.w700,
-                                    ),
-                              ),
-                            ),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 8, vertical: 2),
-                              decoration: BoxDecoration(
-                                color: AppColors.white,
-                                borderRadius: BorderRadius.circular(6),
-                                border: Border.all(color: AppColors.border),
-                              ),
-                              child: Text(
-                                '3 days',
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .bodySmall
-                                    ?.copyWith(
                                       color: AppColors.indigo,
-                                      fontWeight: FontWeight.w600,
                                     ),
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            Icon(
-                              _projectExpanded
-                                  ? Icons.keyboard_arrow_up_rounded
-                                  : Icons.keyboard_arrow_down_rounded,
-                              color: AppColors.indigo,
+                                    backgroundColor: const Color(0xFFEEF2FF),
+                                    side: BorderSide.none,
+                                    deleteIconColor: AppColors.indigo,
+                                    onDeleted: () => _removeSkill(skill),
+                                  ),
+                                )
+                                .toList(),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+
+                    // Generate Project Button / Gradient Take-Home Project Card
+                    if (!_projectCreated)
+                      Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(24),
+                          border: Border.all(
+                            color: const Color(0xFFE0E7FF),
+                          ),
+                          boxShadow: const [
+                            BoxShadow(
+                              color: Color(0x0F0F172A),
+                              blurRadius: 16,
+                              offset: Offset(0, 6),
                             ),
                           ],
                         ),
-                      ),
-                    ),
-                    if (_projectExpanded)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Container(
-                              width: double.infinity,
-                              padding: const EdgeInsets.all(AppSpacing.m),
-                              decoration: BoxDecoration(
-                                color: AppColors.white,
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(color: AppColors.border),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'PROJECT BRIEF',
-                                    style:
-                                        Theme.of(context).textTheme.labelSmall,
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    preview.brief,
-                                    style:
-                                        Theme.of(context).textTheme.bodyMedium,
-                                  ),
-                                ],
+                            const Text(
+                              '✦ Take-Home Project',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w800,
+                                color: Color(0xFF0F172A),
                               ),
                             ),
-                            const SizedBox(height: AppSpacing.s),
-                            Container(
-                              width: double.infinity,
-                              padding: const EdgeInsets.all(AppSpacing.m),
-                              decoration: BoxDecoration(
-                                color: AppColors.slate,
-                                borderRadius: BorderRadius.circular(10),
+                            const SizedBox(height: 4),
+                            const Text(
+                              'Generate a 3-day project brief tailored to your role title, level, and required skills.',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: Color(0xFF64748B),
+                                height: 1.4,
                               ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'EXPECTED FOLDER STRUCTURE',
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .labelSmall
-                                        ?.copyWith(
-                                          color: AppColors.white
-                                              .withValues(alpha: 0.65),
+                            ),
+                            const SizedBox(height: 12),
+                            SizedBox(
+                              width: double.infinity,
+                              height: 44,
+                              child: ElevatedButton.icon(
+                                onPressed: _isGeneratingProject
+                                    ? null
+                                    : _generateProject,
+                                icon: _isGeneratingProject
+                                    ? const SizedBox(
+                                        width: 16,
+                                        height: 16,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: Colors.white,
                                         ),
+                                      )
+                                    : const Icon(
+                                        Icons.auto_awesome_rounded,
+                                        size: 16,
+                                      ),
+                                label: Text(
+                                  _isGeneratingProject
+                                      ? 'Generating Project...'
+                                      : 'Generate Project',
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
                                   ),
-                                  const SizedBox(height: 6),
-                                  Text(
-                                    preview.folderStructure,
-                                    style: AppTheme.mono.copyWith(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w400,
-                                      color: AppColors.white,
-                                    ),
-                                  ),
-                                ],
+                                ),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: AppColors.indigo,
+                                  foregroundColor: Colors.white,
+                                  shape: const StadiumBorder(),
+                                  elevation: 0,
+                                ),
                               ),
                             ),
-                            const SizedBox(height: AppSpacing.s),
+                          ],
+                        ),
+                      )
+                    else
+                      Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          gradient: const LinearGradient(
+                            colors: [
+                              Color(0xFF1E1B4B),
+                              Color(0xFF3730A3),
+                              Color(0xFF4F46E5),
+                            ],
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                          ),
+                          borderRadius: BorderRadius.circular(24),
+                          boxShadow: const [
+                            BoxShadow(
+                              color: Color(0x334F46E5),
+                              blurRadius: 18,
+                              offset: Offset(0, 8),
+                            ),
+                          ],
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
                             Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                const Icon(
-                                  Icons.lock_outline,
-                                  size: 14,
-                                  color: AppColors.grey,
+                                const Text(
+                                  '✦ Take-Home Project',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w800,
+                                    color: Colors.white,
+                                  ),
                                 ),
-                                const SizedBox(width: 6),
-                                Expanded(
-                                  child: Text(
-                                    'A private grading rubric is automatically generated when you publish.',
-                                    style:
-                                        Theme.of(context).textTheme.bodySmall,
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 3,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withValues(alpha: 0.16),
+                                    borderRadius: BorderRadius.circular(20),
+                                  ),
+                                  child: const Text(
+                                    '3 days',
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w700,
+                                      color: Colors.white,
+                                    ),
                                   ),
                                 ),
                               ],
                             ),
+                            const SizedBox(height: 8),
+                            Text(
+                              preview.brief,
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: Colors.white.withValues(alpha: 0.88),
+                                height: 1.4,
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: Colors.black.withValues(alpha: 0.28),
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              child: Text(
+                                preview.folderStructure,
+                                style: AppTheme.mono.copyWith(
+                                  fontSize: 10.5,
+                                  color: const Color(0xFFC7D2FE),
+                                  height: 1.45,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: TextButton.icon(
+                                onPressed: _isGeneratingProject
+                                    ? null
+                                    : () {
+                                        setState(() => _projectCreated = false);
+                                        _generateProject();
+                                      },
+                                icon: const Icon(
+                                  Icons.refresh_rounded,
+                                  size: 15,
+                                  color: Colors.white70,
+                                ),
+                                label: const Text(
+                                  'Regenerate',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: Colors.white70,
+                                  ),
+                                ),
+                              ),
+                            ),
                           ],
                         ),
                       ),
                   ],
                 ),
               ),
-          ],
-        ),
-      ),
-      bottomNavigationBar: SafeArea(
-        child: Container(
-          padding: const EdgeInsets.all(AppSpacing.screen),
-          decoration: const BoxDecoration(
-            color: AppColors.white,
-            border: Border(top: BorderSide(color: AppColors.border)),
-          ),
-          child: SizedBox(
-            width: double.infinity,
-            height: AppSpacing.buttonHeight,
-            child: ElevatedButton.icon(
-              onPressed: _isPublishing ? null : _publishRole,
-              icon: _isPublishing
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: AppColors.white,
-                      ),
-                    )
-                  : const Icon(Icons.check_rounded, size: 20),
-              label: Text(
-                _isPublishing ? 'Publishing Role...' : 'Publish Role',
+            ),
+
+            // Bottom Stadium-Pill CTA
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+              child: SizedBox(
+                width: double.infinity,
+                height: 50,
+                child: ElevatedButton(
+                  onPressed: _isPublishing ? null : _publishRole,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.indigo,
+                    foregroundColor: Colors.white,
+                    shape: const StadiumBorder(),
+                    elevation: 6,
+                  ),
+                  child: _isPublishing
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Text(
+                          'Publish Role ✓',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                ),
               ),
             ),
-          ),
+          ],
         ),
       ),
     );

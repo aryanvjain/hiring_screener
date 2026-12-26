@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/job_store.dart';
 import '../../core/models/application.dart';
 import '../../core/models/score_item.dart';
 import '../../core/theme.dart';
@@ -61,21 +62,19 @@ class _CandidateDetailScreenState extends State<CandidateDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final application = _store.getApplicationById(_resolvedApplicationId);
-
     if (application == null) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Candidate Report')),
         body: ScreenEmptyState(
           icon: Icons.person_off_outlined,
           title: 'Candidate not found',
           subtitle: 'This submission could not be loaded.',
-          actionLabel: 'Back to Shortlist',
+          actionLabel: 'Back',
           onAction: () => Navigator.pop(context),
         ),
       );
     }
 
-    final job = _store.getJobById(application.jobId);
+    final job = JobStore.instance.getJobById(application.jobId);
     final jobApps = _store.applicationsForJob(application.jobId);
     final rankIndex = jobApps.indexWhere((a) => a.id == application.id);
     final rankLabel = rankIndex >= 0 ? 'Rank #${rankIndex + 1}' : 'Candidate';
@@ -83,361 +82,436 @@ class _CandidateDetailScreenState extends State<CandidateDetailScreen> {
         application.score != null;
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Candidate Report'),
-        actions: [
-          if (isGraded)
+      backgroundColor: const Color(0xFFF7F8FC),
+      body: SafeArea(
+        child: Column(
+          children: [
+            // Header
             Padding(
-              padding: const EdgeInsets.only(right: AppSpacing.screen),
-              child: Center(
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: AppColors.amber.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Text(
-                    rankLabel,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: AppColors.amber,
-                          fontWeight: FontWeight.w700,
-                        ),
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(AppSpacing.screen),
-        children: [
-          Container(
-            padding: const EdgeInsets.all(AppSpacing.m),
-            decoration: BoxDecoration(
-              color: AppColors.slate,
-              borderRadius: BorderRadius.circular(AppSpacing.radius),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (job != null) ...[
-                        Text(
-                          job.title,
-                          style:
-                              Theme.of(context).textTheme.bodySmall?.copyWith(
-                                    color: AppColors.white.withValues(
-                                      alpha: 0.72,
-                                    ),
-                                  ),
-                        ),
-                        const SizedBox(height: 4),
-                      ],
-                      Text(
-                        application.candidateName,
-                        style: Theme.of(context)
-                            .textTheme
-                            .headlineMedium
-                            ?.copyWith(color: AppColors.white),
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+              child: Row(
+                children: [
+                  GestureDetector(
+                    onTap: () => Navigator.pop(context),
+                    child: Container(
+                      width: 38,
+                      height: 38,
+                      decoration: const BoxDecoration(
+                        color: Colors.white,
+                        shape: BoxShape.circle,
+                        boxShadow: [
+                          BoxShadow(color: Color(0x0D0F172A), blurRadius: 8),
+                        ],
                       ),
-                      const SizedBox(height: 6),
-                      StatusPill.forApplication(application),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.m),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                  decoration: BoxDecoration(
-                    color: AppColors.white.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: isGraded
-                          ? AppColors.emerald.withValues(alpha: 0.5)
-                          : AppColors.white.withValues(alpha: 0.16),
+                      child: const Icon(Icons.arrow_back_rounded, size: 18),
                     ),
                   ),
-                  child: Column(
-                    children: [
-                      Text(
-                        isGraded ? '${application.score!.round()}' : '--',
-                        style: AppTheme.mono.copyWith(
-                          fontSize: 24,
-                          fontWeight: FontWeight.w700,
-                          color: isGraded
-                              ? AppColors.emerald
-                              : AppColors.white,
-                        ),
+                  const Expanded(
+                    child: Text(
+                      'Candidate Report',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF0F172A),
                       ),
-                      Text(
-                        '/ 100',
-                        style: AppTheme.mono.copyWith(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w400,
-                          color: AppColors.white.withValues(alpha: 0.7),
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.m),
-          if (application.repoUrl != null &&
-              application.repoUrl!.isNotEmpty) ...[
-            Card(
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: () =>
-                    _openLink('GitHub Repository', application.repoUrl!),
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.code_rounded,
-                          size: 20, color: AppColors.indigo),
-                      const SizedBox(width: AppSpacing.s),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'GitHub Repository',
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              application.repoUrl!,
-                              style: AppTheme.mono.copyWith(
-                                fontSize: 12,
-                                color: AppColors.indigo,
-                                decoration: TextDecoration.underline,
-                              ),
-                            ),
-                          ],
-                        ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFEF3C7),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Text(
+                      rankLabel,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF92400E),
                       ),
-                      IconButton(
-                        tooltip: 'Copy repository link',
-                        onPressed: () => _copyText(
-                            'Repository URL', application.repoUrl!),
-                        icon: const Icon(Icons.copy_rounded, size: 18),
-                      ),
-                      const Icon(Icons.open_in_new_rounded,
-                          size: 18, color: AppColors.indigo),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: AppSpacing.m),
-          ],
-          if (application.resumeUrl != null &&
-              application.resumeUrl!.isNotEmpty) ...[
-            Card(
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: () => _openLink('Resume', application.resumeUrl!),
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.description_outlined,
-                          size: 20, color: AppColors.slate),
-                      const SizedBox(width: AppSpacing.s),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Candidate Resume',
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              application.resumeUrl!,
-                              style: AppTheme.mono.copyWith(
-                                fontSize: 12,
-                                color: AppColors.indigo,
-                                decoration: TextDecoration.underline,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: 'Copy resume link',
-                        onPressed: () =>
-                            _copyText('Resume URL', application.resumeUrl!),
-                        icon: const Icon(Icons.copy_rounded, size: 18),
-                      ),
-                      const Icon(Icons.open_in_new_rounded,
-                          size: 18, color: AppColors.indigo),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: AppSpacing.m),
-          ],
-          if (application.aiUsageNote != null &&
-              application.aiUsageNote!.isNotEmpty) ...[
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: AppColors.indigo.withValues(alpha: 0.06),
-                borderRadius: BorderRadius.circular(AppSpacing.radius),
-                border: const Border(
-                  left: BorderSide(color: AppColors.indigo, width: 3.5),
-                ),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'CANDIDATE AI USAGE NOTE',
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: AppColors.indigo,
-                        ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    '“${application.aiUsageNote!}”',
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          fontStyle: FontStyle.italic,
-                        ),
+                    ),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: AppSpacing.l),
-          ],
-          if (!isGraded)
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.m),
-                child: Row(
-                  children: [
-                    const Icon(Icons.hourglass_top_rounded,
-                        color: AppColors.amber),
-                    const SizedBox(width: AppSpacing.m),
-                    Expanded(
-                      child: Text(
-                        application.status == ApplicationStatus.submitted
-                            ? 'This repository is currently being evaluated by the AI grader. Detailed rubric scores will appear once complete.'
-                            : 'This candidate has not submitted a repository yet.',
-                        style: Theme.of(context).textTheme.bodyMedium,
+
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                children: [
+                  // Gradient Hero Score Card
+                  Container(
+                    padding: const EdgeInsets.all(18),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: [
+                          Color(0xFF1E1B4B),
+                          Color(0xFF3730A3),
+                          Color(0xFF4F46E5),
+                        ],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
                       ),
+                      borderRadius: BorderRadius.circular(26),
                     ),
-                  ],
-                ),
-              ),
-            )
-          else ...[
-            Text(
-              'Rubric Score Breakdown',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: AppSpacing.m),
-            ...application.breakdown.map(
-              (item) => Padding(
-                padding: const EdgeInsets.only(bottom: AppSpacing.s),
-                child: _BreakdownCard(item: item),
-              ),
-            ),
-            if (application.feedback != null &&
-                application.feedback!.isNotEmpty) ...[
-              const SizedBox(height: AppSpacing.m),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (job != null)
+                                Text(
+                                  job.title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: Colors.white.withValues(alpha: 0.78),
+                                  ),
+                                ),
+                              const SizedBox(height: 4),
+                              Text(
+                                application.candidateName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 19,
+                                  fontWeight: FontWeight.w800,
+                                  color: Colors.white,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 3,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: isGraded
+                                      ? const Color(0x3310B981)
+                                      : Colors.white.withValues(alpha: 0.16),
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                                child: Text(
+                                  isGraded ? '✓ AI Graded' : 'Evaluating',
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w700,
+                                    color: isGraded
+                                        ? const Color(0xFF6EE7B7)
+                                        : Colors.white,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Container(
+                          width: 62,
+                          height: 62,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: const Color(0xFF6EE7B7),
+                              width: 3.5,
+                            ),
+                          ),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text(
+                                isGraded
+                                    ? '${application.score!.round()}'
+                                    : '--',
+                                style: AppTheme.mono.copyWith(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w800,
+                                  color: Colors.white,
+                                  height: 1,
+                                ),
+                              ),
+                              Text(
+                                '/100',
+                                style: TextStyle(
+                                  fontSize: 9,
+                                  color: Colors.white.withValues(alpha: 0.72),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+
+                  // Clickable GitHub & Resume Pills
+                  Row(
                     children: [
-                      Text(
-                        'Evaluation Summary',
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        application.feedback!,
-                        style: Theme.of(context).textTheme.bodyMedium,
-                      ),
+                      if (application.repoUrl != null &&
+                          application.repoUrl!.isNotEmpty)
+                        Expanded(
+                          child: _LinkPill(
+                            icon: Icons.code_rounded,
+                            iconBg: const Color(0xFF0F172A),
+                            iconColor: Colors.white,
+                            title: 'GitHub Repo',
+                            subtitle: 'Open ↗',
+                            onTap: () => _openLink(
+                              'GitHub Repo',
+                              application.repoUrl!,
+                            ),
+                            onLongPress: () => _copyText(
+                              'GitHub Repo',
+                              application.repoUrl!,
+                            ),
+                          ),
+                        ),
+                      if (application.repoUrl != null &&
+                          application.resumeUrl != null)
+                        const SizedBox(width: 10),
+                      if (application.resumeUrl != null &&
+                          application.resumeUrl!.isNotEmpty)
+                        Expanded(
+                          child: _LinkPill(
+                            icon: Icons.description_outlined,
+                            iconBg: const Color(0xFFEEF2FF),
+                            iconColor: AppColors.indigo,
+                            title: 'Resume PDF',
+                            subtitle: 'Open ↗',
+                            onTap: () => _openLink(
+                              'Resume',
+                              application.resumeUrl!,
+                            ),
+                            onLongPress: () => _copyText(
+                              'Resume',
+                              application.resumeUrl!,
+                            ),
+                          ),
+                        ),
                     ],
                   ),
-                ),
+                  const SizedBox(height: 12),
+
+                  // AI Usage Note
+                  if (application.aiUsageNote != null &&
+                      application.aiUsageNote!.isNotEmpty)
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFEEF2FF),
+                        borderRadius: BorderRadius.circular(22),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'CANDIDATE AI USAGE NOTE',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.indigo,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            '“${application.aiUsageNote!}”',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontStyle: FontStyle.italic,
+                              color: Color(0xFF334155),
+                              height: 1.4,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  const SizedBox(height: 12),
+
+                  // Rubric Breakdown Card
+                  if (isGraded)
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(24),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Color(0x0F0F172A),
+                            blurRadius: 18,
+                            offset: Offset(0, 6),
+                          ),
+                        ],
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Rubric Breakdown',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF0F172A),
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          ...application.breakdown
+                              .map((item) => _RubricBar(item: item)),
+                        ],
+                      ),
+                    ),
+                ],
               ),
-            ],
+            ),
           ],
-        ],
+        ),
       ),
     );
   }
 }
 
-class _BreakdownCard extends StatelessWidget {
-  final ScoreItem item;
+class _LinkPill extends StatelessWidget {
+  final IconData icon;
+  final Color iconBg;
+  final Color iconColor;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+  final VoidCallback onLongPress;
 
-  const _BreakdownCard({required this.item});
+  const _LinkPill({
+    required this.icon,
+    required this.iconBg,
+    required this.iconColor,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+    required this.onLongPress,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final ratio =
-        item.maxPoints == 0 ? 0.0 : (item.points / item.maxPoints).clamp(0.0, 1.0);
-    final barColor = ratio >= 0.85
-        ? AppColors.emerald
-        : ratio >= 0.65
-            ? AppColors.indigo
-            : AppColors.amber;
-
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    item.criterion,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.s),
-                Text(
-                  '${item.points.round()} / ${item.maxPoints.round()}',
-                  style: AppTheme.mono.copyWith(
-                    fontSize: 13,
-                    color: barColor,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.s),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(4),
-              child: LinearProgressIndicator(
-                value: ratio,
-                minHeight: 6,
-                backgroundColor: AppColors.border,
-                valueColor: AlwaysStoppedAnimation<Color>(barColor),
-              ),
-            ),
-            const SizedBox(height: AppSpacing.s),
-            Text(
-              item.reason,
-              style: Theme.of(context).textTheme.bodySmall,
+    return InkWell(
+      onTap: onTap,
+      onLongPress: onLongPress,
+      borderRadius: BorderRadius.circular(20),
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x0D0F172A),
+              blurRadius: 12,
+              offset: Offset(0, 4),
             ),
           ],
         ),
+        child: Row(
+          children: [
+            CircleAvatar(
+              radius: 16,
+              backgroundColor: iconBg,
+              child: Icon(icon, size: 16, color: iconColor),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFF0F172A),
+                    ),
+                  ),
+                  Text(
+                    subtitle,
+                    style: const TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.indigo,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RubricBar extends StatelessWidget {
+  final ScoreItem item;
+  const _RubricBar({required this.item});
+
+  @override
+  Widget build(BuildContext context) {
+    final ratio = item.maxPoints == 0
+        ? 0.0
+        : (item.points / item.maxPoints).clamp(0.0, 1.0);
+    final color = ratio >= 0.85
+        ? const Color(0xFF10B981)
+        : ratio >= 0.65
+            ? AppColors.indigo
+            : const Color(0xFFF59E0B);
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  item.criterion,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF0F172A),
+                  ),
+                ),
+              ),
+              Text(
+                '${item.points.round()}/${item.maxPoints.round()}',
+                style: AppTheme.mono.copyWith(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: color,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: LinearProgressIndicator(
+              value: ratio,
+              minHeight: 7,
+              backgroundColor: const Color(0xFFF1F5F9),
+              valueColor: AlwaysStoppedAnimation<Color>(color),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            item.reason,
+            style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+          ),
+        ],
       ),
     );
   }

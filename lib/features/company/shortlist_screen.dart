@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/job_store.dart';
 import '../../core/models/application.dart';
 import '../../core/models/job.dart';
 import '../../core/routes.dart';
@@ -18,19 +19,22 @@ class ShortlistScreen extends StatefulWidget {
 
 class _ShortlistScreenState extends State<ShortlistScreen> {
   final CompanyMockStore _store = CompanyMockStore.instance;
-  bool _isLoading = false;
-  String? _errorMessage;
-  bool _onlyGraded = false;
+  final JobStore _jobStore = JobStore.instance;
+
+  String _selectedFilter = 'all';
 
   @override
   void initState() {
     super.initState();
     _store.addListener(_onStoreChanged);
+    _jobStore.ensureStarted();
+    _jobStore.addListener(_onStoreChanged);
   }
 
   @override
   void dispose() {
     _store.removeListener(_onStoreChanged);
+    _jobStore.removeListener(_onStoreChanged);
     super.dispose();
   }
 
@@ -46,240 +50,423 @@ class _ShortlistScreenState extends State<ShortlistScreen> {
     return null;
   }
 
-  Future<void> _reload() async {
-    setState(() {
-      _isLoading = true;
-      _errorMessage = null;
-    });
-    await Future<void>.delayed(const Duration(milliseconds: 250));
-    if (!mounted) return;
-    setState(() => _isLoading = false);
-  }
-
   @override
   Widget build(BuildContext context) {
-    final job = _store.getJobById(_resolvedJobId);
-    final allApps = job == null
-        ? const <Application>[]
-        : _store.applicationsForJob(job.id);
-    final displayedApps = _onlyGraded
-        ? allApps.where((a) => a.status == ApplicationStatus.graded).toList()
-        : allApps;
+    final resolvedId = _resolvedJobId;
+    final showAll = resolvedId == 'all';
+    final job = showAll ? null : _jobStore.getJobById(resolvedId);
+    if (!showAll && job == null) {
+      return Scaffold(
+        body: ScreenEmptyState(
+          icon: Icons.people_outline,
+          title: 'Role not found',
+          subtitle: 'Could not load the shortlist for this role.',
+          actionLabel: 'Back',
+          onAction: () => Navigator.pop(context),
+        ),
+      );
+    }
+
+    final allApps = showAll
+        ? List<Application>.from(_store.applications)
+        : _store.applicationsForJob(job!.id);
+    final gradedCount =
+        allApps.where((a) => a.status == ApplicationStatus.graded).length;
+    final reviewCount =
+        allApps.where((a) => a.status == ApplicationStatus.submitted).length;
+
+    final filtered = allApps.where((app) {
+      if (_selectedFilter == 'graded') {
+        return app.status == ApplicationStatus.graded;
+      }
+      if (_selectedFilter == 'review') {
+        return app.status == ApplicationStatus.submitted;
+      }
+      return true;
+    }).toList();
+
+    filtered.sort((a, b) {
+      final aScore = a.score ?? -1;
+      final bScore = b.score ?? -1;
+      return bScore.compareTo(aScore);
+    });
 
     return Scaffold(
-      appBar: AppBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+      backgroundColor: const Color(0xFFF7F8FC),
+      body: SafeArea(
+        child: Column(
           children: [
-            Text(
-              'Ranked Shortlist',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            if (job != null)
-              Text(
-                job.title,
-                style: Theme.of(context).textTheme.bodySmall,
+            // Header
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+              child: Row(
+                children: [
+                  GestureDetector(
+                    onTap: () => Navigator.pop(context),
+                    child: Container(
+                      width: 38,
+                      height: 38,
+                      decoration: const BoxDecoration(
+                        color: Colors.white,
+                        shape: BoxShape.circle,
+                        boxShadow: [
+                          BoxShadow(color: Color(0x0D0F172A), blurRadius: 8),
+                        ],
+                      ),
+                      child: const Icon(Icons.arrow_back_rounded, size: 18),
+                    ),
+                  ),
+                  Expanded(
+                    child: Column(
+                      children: [
+                        const Text(
+                          'Ranked Shortlist',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF0F172A),
+                          ),
+                        ),
+                        Text(
+                          showAll ? 'All Roles' : job!.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: Color(0xFF64748B),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 38),
+                ],
               ),
+            ),
+
+            // Filter Pills
+            SizedBox(
+              height: 44,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                children: [
+                  _FilterPill(
+                    label: 'All (${allApps.length})',
+                    selected: _selectedFilter == 'all',
+                    onTap: () => setState(() => _selectedFilter = 'all'),
+                  ),
+                  const SizedBox(width: 8),
+                  _FilterPill(
+                    label: 'Graded ($gradedCount)',
+                    selected: _selectedFilter == 'graded',
+                    onTap: () => setState(() => _selectedFilter = 'graded'),
+                  ),
+                  const SizedBox(width: 8),
+                  _FilterPill(
+                    label: 'In Review ($reviewCount)',
+                    selected: _selectedFilter == 'review',
+                    onTap: () => setState(() => _selectedFilter = 'review'),
+                  ),
+                ],
+              ),
+            ),
+
+            // Candidate List
+            Expanded(
+              child: filtered.isEmpty
+                  ? const ScreenEmptyState(
+                      icon: Icons.inbox_outlined,
+                      title: 'No candidates here',
+                      subtitle: 'Try switching the filter pill above.',
+                    )
+                  : showAll
+                      ? _buildGroupedByRoleList(filtered)
+                      : ListView.separated(
+                          padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
+                          itemCount: filtered.length,
+                          separatorBuilder: (_, __) =>
+                              const SizedBox(height: 12),
+                          itemBuilder: (context, index) =>
+                              _buildCandidateCard(filtered[index], index),
+                        ),
+            ),
           ],
         ),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: AppSpacing.screen),
-            child: FilterChip(
-              label: const Text('Graded only'),
-              selected: _onlyGraded,
-              selectedColor: AppColors.emerald.withValues(alpha: 0.16),
-              checkmarkColor: AppColors.emerald,
-              labelStyle: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: _onlyGraded ? AppColors.emerald : AppColors.slate,
-                    fontWeight: FontWeight.w600,
-                  ),
-              onSelected: (val) => setState(() => _onlyGraded = val),
-            ),
-          ),
-        ],
       ),
-      body: _buildBody(job, displayedApps),
     );
   }
 
-  Widget _buildBody(Job? job, List<Application> applications) {
-    if (_isLoading) {
-      return const ScreenLoadingState(message: 'Loading ranked shortlist...');
-    }
-    if (_errorMessage != null) {
-      return ScreenErrorState(message: _errorMessage!, onRetry: _reload);
-    }
-    if (job == null) {
-      return ScreenEmptyState(
-        icon: Icons.search_off_rounded,
-        title: 'Role not found',
-        subtitle: 'Select a posted role from Company Home to view candidates.',
-        actionLabel: 'Back to Company Home',
-        onAction: () => Navigator.pop(context),
-      );
-    }
-    if (applications.isEmpty) {
-      return ScreenEmptyState(
-        icon: Icons.people_outline_rounded,
-        title: _onlyGraded ? 'No graded submissions yet' : 'No applicants yet',
-        subtitle: _onlyGraded
-            ? 'Submissions currently under AI review will appear here once graded.'
-            : 'Candidates who apply to ${job.title} will appear in ranked order here.',
-      );
+  Widget _buildGroupedByRoleList(List<Application> apps) {
+    final Map<String, List<Application>> grouped = {};
+    for (final app in apps) {
+      final roleTitle = app.jobTitle.trim().isEmpty
+          ? 'Other Role'
+          : app.jobTitle.trim();
+      grouped.putIfAbsent(roleTitle, () => []).add(app);
     }
 
-    return RefreshIndicator(
-      color: AppColors.indigo,
-      onRefresh: _reload,
-      child: ListView.separated(
-        padding: const EdgeInsets.all(AppSpacing.screen),
-        itemCount: applications.length,
-        separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.m),
-        itemBuilder: (context, index) {
-          final app = applications[index];
-          final rank = index + 1;
-          return _CandidateRankCard(
-            rank: rank,
-            application: app,
-            onTap: () => Navigator.pushNamed(
-              context,
-              AppRoutes.candidateDetail,
-              arguments: app.id,
+    final roleEntries = grouped.entries.toList();
+
+    return ListView.builder(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
+      itemCount: roleEntries.length,
+      itemBuilder: (context, roleIndex) {
+        final entry = roleEntries[roleIndex];
+        final roleApps = entry.value;
+
+        return Padding(
+          padding: EdgeInsets.only(
+            bottom: roleIndex == roleEntries.length - 1 ? 0 : 20,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Role Section Header
+              Padding(
+                padding: const EdgeInsets.only(left: 4, bottom: 10),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        entry.key,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF0F172A),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFEEF2FF),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        '${roleApps.length}',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.indigo,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              // Candidates under this role
+              ...List.generate(roleApps.length, (i) {
+                return Padding(
+                  padding: EdgeInsets.only(
+                    bottom: i == roleApps.length - 1 ? 0 : 12,
+                  ),
+                  child: _buildCandidateCard(roleApps[i], i),
+                );
+              }),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildCandidateCard(Application app, int index) {
+    final isTop = index == 0 &&
+        app.status == ApplicationStatus.graded &&
+        (app.score ?? 0) >= 90;
+    final isGraded =
+        app.status == ApplicationStatus.graded && app.score != null;
+    final isReview = app.status == ApplicationStatus.submitted;
+
+    return InkWell(
+      onTap: () => Navigator.pushNamed(
+        context,
+        AppRoutes.candidateDetail,
+        arguments: app.id,
+      ),
+      borderRadius: BorderRadius.circular(22),
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(22),
+          border: isTop
+              ? Border.all(
+                  color: const Color(0xFF34D399),
+                  width: 1.5,
+                )
+              : null,
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x0F0F172A),
+              blurRadius: 16,
+              offset: Offset(0, 6),
             ),
-          );
-        },
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                CircleAvatar(
+                  radius: 18,
+                  backgroundColor: isTop
+                      ? const Color(0xFFFEF3C7)
+                      : const Color(0xFFF1F5F9),
+                  child: Text(
+                    '#${index + 1}',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                      color: isTop
+                          ? const Color(0xFF92400E)
+                          : const Color(0xFF475569),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        app.candidateName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF0F172A),
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isGraded
+                              ? const Color(0xFFECFDF5)
+                              : isReview
+                                  ? const Color(0xFFFEF3C7)
+                                  : const Color(0xFFF1F5F9),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Text(
+                          isGraded
+                              ? '✓ Graded · ${formatRelativeDate(app.submittedAt)}'
+                              : isReview
+                                  ? '⏳ Evaluating'
+                                  : 'Applied',
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                            color: isGraded
+                                ? const Color(0xFF047857)
+                                : isReview
+                                    ? const Color(0xFFB45309)
+                                    : const Color(0xFF64748B),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: isTop
+                        ? const Color(0xFF10B981)
+                        : isGraded
+                            ? const Color(0xFFECFDF5)
+                            : const Color(0xFFF1F5F9),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Text(
+                    isGraded ? '${app.score!.round()}' : '--',
+                    style: AppTheme.mono.copyWith(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                      color: isTop
+                          ? Colors.white
+                          : isGraded
+                              ? const Color(0xFF047857)
+                              : const Color(0xFF94A3B8),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            if (app.feedback != null && app.feedback!.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Text(
+                app.feedback!,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  color: Color(0xFF475569),
+                  height: 1.35,
+                ),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
 }
 
-class _CandidateRankCard extends StatelessWidget {
-  final int rank;
-  final Application application;
+class _FilterPill extends StatelessWidget {
+  final String label;
+  final bool selected;
   final VoidCallback onTap;
 
-  const _CandidateRankCard({
-    required this.rank,
-    required this.application,
+  const _FilterPill({
+    required this.label,
+    required this.selected,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    final isGraded = application.status == ApplicationStatus.graded &&
-        application.score != null;
-    final isTopRank = isGraded && rank == 1;
-
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppSpacing.radius),
-        side: BorderSide(
-          color: isTopRank
-              ? AppColors.emerald.withValues(alpha: 0.7)
-              : AppColors.border,
-          width: isTopRank ? 1.5 : 1,
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: selected ? AppColors.indigo : Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          boxShadow: [
+            BoxShadow(
+              color: selected
+                  ? AppColors.indigo.withValues(alpha: 0.25)
+                  : const Color(0x0D0F172A),
+              blurRadius: 8,
+            ),
+          ],
         ),
-      ),
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    width: 34,
-                    height: 34,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: isTopRank
-                          ? AppColors.amber.withValues(alpha: 0.16)
-                          : AppColors.surface,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: isTopRank ? AppColors.amber : AppColors.border,
-                      ),
-                    ),
-                    child: Text(
-                      '#$rank',
-                      style: AppTheme.mono.copyWith(
-                        fontSize: 13,
-                        color: isTopRank ? AppColors.amber : AppColors.slate,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          application.candidateName,
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          application.submittedAt != null
-                              ? 'Submitted ${formatRelativeDate(application.submittedAt)}'
-                              : 'Applied ${formatRelativeDate(application.appliedAt)}',
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (isGraded)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: AppColors.emerald,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        '${application.score!.round()}/100',
-                        style: AppTheme.mono.copyWith(
-                          color: AppColors.white,
-                          fontSize: 13,
-                        ),
-                      ),
-                    )
-                  else
-                    StatusPill.forApplication(application),
-                ],
-              ),
-              if (application.feedback != null &&
-                  application.feedback!.isNotEmpty) ...[
-                const SizedBox(height: 10),
-                Text(
-                  application.feedback!,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: AppColors.slate,
-                      ),
-                ),
-              ],
-              const SizedBox(height: 10),
-              const Divider(),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  StatusPill.forApplication(application),
-                  const Spacer(),
-                  Text(
-                    'View Evaluation →',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: AppColors.indigo,
-                          fontWeight: FontWeight.w600,
-                        ),
-                  ),
-                ],
-              ),
-            ],
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w700,
+            color: selected ? Colors.white : const Color(0xFF475569),
           ),
         ),
       ),
